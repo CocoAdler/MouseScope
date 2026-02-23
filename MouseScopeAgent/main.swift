@@ -43,6 +43,10 @@ let buttonMappings: [Int64: KeyboardShortcut] = [
 // Gesture button mapping (detected via IOHIDManager, blocks keyboard Cmd+Tab)
 let gestureButtonMapping: KeyboardShortcut? = KeyboardShortcut(keyCode: 12, modifiers: .maskCommand, description: "Cmd+Q (Quit App)")
 
+// MARK: - Configuration
+
+let invertVerticalScroll = true
+
 // MARK: - State
 
 var gestureButtonPressed = false
@@ -110,6 +114,21 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
             }
             // Block original mouse button event
             return nil
+        }
+    }
+
+    // Handle vertical scroll inversion
+    if invertVerticalScroll && eventType == .scrollWheel {
+        // Axis1 = vertical (Y), Axis2 = horizontal (X)
+        let scrollDeltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+        let scrollDeltaYFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+        let scrollDeltaYPixels = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+        
+        // Only invert vertical (Axis1), not horizontal (Axis2)
+        if scrollDeltaY != 0 {
+            event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -scrollDeltaY)
+            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -scrollDeltaYFixed)
+            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -scrollDeltaYPixels)
         }
     }
 
@@ -185,11 +204,16 @@ func main() {
         logger.info("  Gesture Button → \(gesture.description)")
     }
 
-    // Create event tap for mouse buttons and keyboard (for Cmd+Tab blocking)
-    let eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |
+    // Create event tap for mouse buttons, keyboard (for Cmd+Tab blocking), and scroll wheel
+    var eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |
                                   (1 << CGEventType.otherMouseUp.rawValue) |
                                   (1 << CGEventType.keyDown.rawValue) |
                                   (1 << CGEventType.keyUp.rawValue)
+    
+    if invertVerticalScroll {
+        eventMask |= (1 << CGEventType.scrollWheel.rawValue)
+        logger.info("Vertical scroll inversion enabled")
+    }
 
     guard let eventTap = CGEvent.tapCreate(
         tap: .cgSessionEventTap,
