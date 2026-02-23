@@ -1,0 +1,221 @@
+//
+//  main.swift
+//  MouseScopeAgent
+//
+//  Created by home on 23.02.26.
+//
+
+import Foundation
+import CoreGraphics
+import IOKit
+import IOKit.hid
+import os
+
+// MARK: - Logger
+
+private let logger = Logger(subsystem: "com.adlerscope.agent", category: "Remapper")
+
+// MARK: - Keyboard Shortcut Definition
+
+struct KeyboardShortcut {
+    let keyCode: CGKeyCode
+    let modifiers: CGEventFlags
+    let description: String
+
+    init(keyCode: CGKeyCode, modifiers: CGEventFlags, description: String) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.description = description
+    }
+}
+
+// MARK: - Button Mappings (CGEventTap numbering: otherMouse starts at button 2)
+
+let buttonMappings: [Int64: KeyboardShortcut] = [
+    // Button 3 (middle click) → Cmd+Ctrl+Shift+4 (Screenshot)
+    2: KeyboardShortcut(keyCode: 21, modifiers: [.maskCommand, .maskControl, .maskShift], description: "Cmd+Ctrl+Shift+4 (Screenshot)"),
+    // Button 4 (thumb back) → Cmd+C (Copy)
+    3: KeyboardShortcut(keyCode: 8, modifiers: .maskCommand, description: "Cmd+C (Copy)"),
+    // Button 5 (thumb forward) → Cmd+V (Paste)
+    4: KeyboardShortcut(keyCode: 9, modifiers: .maskCommand, description: "Cmd+V (Paste)"),
+]
+
+// Gesture button mapping (detected via IOHIDManager, blocks keyboard Cmd+Tab)
+let gestureButtonMapping: KeyboardShortcut? = KeyboardShortcut(keyCode: 12, modifiers: .maskCommand, description: "Cmd+Q (Quit App)")
+
+// MARK: - State
+
+var gestureButtonPressed = false
+var hidManager: IOHIDManager?
+
+// MARK: - Keyboard Event Simulation
+
+func sendKeyboardShortcut(_ shortcut: KeyboardShortcut) {
+    logger.info("Sending shortcut: \(shortcut.description)")
+
+    // Key down
+    if let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: true) {
+        keyDown.flags = shortcut.modifiers
+        keyDown.post(tap: .cghidEventTap)
+    }
+
+    // Key up
+    if let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: false) {
+        keyUp.flags = shortcut.modifiers
+        keyUp.post(tap: .cghidEventTap)
+    }
+}
+
+// MARK: - CGEventTap Callback
+
+let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
+    // Handle tap disabled
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        logger.warning("Event tap disabled, re-enabling...")
+        if let refcon = refcon {
+            let tapRef = Unmanaged<AnyObject>.fromOpaque(refcon).takeUnretainedValue() as! CFMachPort
+            CGEvent.tapEnable(tap: tapRef, enable: true)
+        }
+        return Unmanaged.passRetained(event)
+    }
+
+    let eventType = type
+
+    // Handle keyboard events (for gesture button Cmd+Tab blocking)
+    if eventType == .keyDown || eventType == .keyUp {
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        let flags = event.flags
+
+        // Check for Cmd+Tab (keyCode 48 = Tab)
+        if keyCode == 48 && flags.contains(.maskCommand) && gestureButtonPressed {
+            if eventType == .keyDown {
+                logger.info("Blocking Cmd+Tab from gesture button, sending Cmd+Q instead")
+                if let mapping = gestureButtonMapping {
+                    sendKeyboardShortcut(mapping)
+                }
+            }
+            // Block the original Cmd+Tab
+            return nil
+        }
+    }
+
+    // Handle mouse events
+    if eventType == .otherMouseDown || eventType == .otherMouseUp {
+        let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
+
+        if let mapping = buttonMappings[buttonNumber] {
+            if eventType == .otherMouseDown {
+                logger.info("Button \(buttonNumber + 1) pressed → \(mapping.description)")
+                sendKeyboardShortcut(mapping)
+            }
+            // Block original mouse button event
+            return nil
+        }
+    }
+
+    return Unmanaged.passRetained(event)
+}
+
+// MARK: - IOHIDManager for Logitech Gesture Button Detection
+
+func setupHIDManager() {
+    logger.info("Setting up IOHIDManager for gesture button detection...")
+
+    hidManager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    guard let manager = hidManager else {
+        logger.error("Failed to create IOHIDManager")
+        return
+    }
+
+    // Match keyboard devices (gesture button sends keyboard events)
+    let matchingDict: [String: Any] = [
+        kIOHIDDeviceUsagePageKey as String: kHIDPage_GenericDesktop,
+        kIOHIDDeviceUsageKey as String: kHIDUsage_GD_Keyboard
+    ]
+
+    IOHIDManagerSetDeviceMatching(manager, matchingDict as CFDictionary)
+
+    // Input value callback
+    let inputCallback: IOHIDValueCallback = { context, result, sender, value in
+        let element = IOHIDValueGetElement(value)
+        let usagePage = IOHIDElementGetUsagePage(element)
+        let usage = IOHIDElementGetUsage(element)
+        let intValue = IOHIDValueGetIntegerValue(value)
+
+        // Detect Cmd key (usage 0xe3 = Left GUI/Cmd)
+        if usagePage == 0x07 && usage == 0xe3 {
+            if intValue == 1 {
+                // Cmd pressed - could be start of gesture
+            }
+        }
+
+        // Detect Tab key (usage 0x2b) while tracking gesture
+        if usagePage == 0x07 && usage == 0x2b {
+            if intValue == 1 {
+                gestureButtonPressed = true
+                logger.debug("Gesture button detected (Cmd+Tab from Logitech)")
+            } else {
+                gestureButtonPressed = false
+            }
+        }
+    }
+
+    IOHIDManagerRegisterInputValueCallback(manager, inputCallback, nil)
+    IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+
+    let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+    if result == kIOReturnSuccess {
+        logger.info("IOHIDManager opened successfully")
+    } else {
+        logger.error("Failed to open IOHIDManager: \(result)")
+    }
+}
+
+// MARK: - Main
+
+func main() {
+    logger.info("MouseScopeAgent starting...")
+
+    // Log button mappings
+    logger.info("Button mappings:")
+    for (button, mapping) in buttonMappings.sorted(by: { $0.key < $1.key }) {
+        logger.info("  Button \(button + 1) → \(mapping.description)")
+    }
+    if let gesture = gestureButtonMapping {
+        logger.info("  Gesture Button → \(gesture.description)")
+    }
+
+    // Create event tap for mouse buttons and keyboard (for Cmd+Tab blocking)
+    let eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |
+                                  (1 << CGEventType.otherMouseUp.rawValue) |
+                                  (1 << CGEventType.keyDown.rawValue) |
+                                  (1 << CGEventType.keyUp.rawValue)
+
+    guard let eventTap = CGEvent.tapCreate(
+        tap: .cgSessionEventTap,
+        place: .headInsertEventTap,
+        options: .defaultTap,
+        eventsOfInterest: eventMask,
+        callback: eventTapCallback,
+        userInfo: nil
+    ) else {
+        logger.error("Failed to create event tap. Please grant Accessibility permission.")
+        logger.error("Go to System Settings → Privacy & Security → Accessibility")
+        exit(1)
+    }
+
+    let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
+    CGEvent.tapEnable(tap: eventTap, enable: true)
+
+    // Setup HID manager for gesture button detection
+    setupHIDManager()
+
+    logger.info("MouseScopeAgent started successfully. Listening for mouse events...")
+
+    // Run the event loop
+    CFRunLoopRun()
+}
+
+// Start the agent
+main()
