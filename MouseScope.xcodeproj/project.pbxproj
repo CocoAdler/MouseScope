@@ -66,7 +66,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F4ACAA9A2F4BE57C0000EF3E /* MouseScope */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; name = MouseScope; path = build/Debug/MouseScope; sourceTree = "<absolute>"; };
+		F41934F92F4BFAC700CA8F99 /* MouseScope */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = MouseScope; sourceTree = BUILT_PRODUCTS_DIR; };
+		F419350B2F4BFAE600CA8F99 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 		F4ACAAAE2F4BF2750000EF3E /* SETUP.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SETUP.md; sourceTree = "<group>"; };
 		F4ACAAB32F4BF2CE0000EF3E /* MouseScopeApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MouseScopeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4ACAACA2F4BF2F30000EF3E /* MouseScopeAgent */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = MouseScopeAgent; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -130,6 +131,7 @@
 				F4ACAACB2F4BF2F30000EF3E /* MouseScopeAgent */,
 				F4ACAA9B2F4BE57C0000EF3E /* Products */,
 				F4ACAAAE2F4BF2750000EF3E /* SETUP.md */,
+				F419350B2F4BFAE600CA8F99 /* CLAUDE.md */,
 			);
 			sourceTree = "<group>";
 		};
@@ -138,6 +140,7 @@
 			children = (
 				F4ACAAB32F4BF2CE0000EF3E /* MouseScopeApp.app */,
 				F4ACAACA2F4BF2F30000EF3E /* MouseScopeAgent */,
+				F41934F92F4BFAC700CA8F99 /* MouseScope */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -161,7 +164,7 @@
 			packageProductDependencies = (
 			);
 			productName = MouseScope;
-			productReference = F4ACAA9A2F4BE57C0000EF3E /* MouseScope */;
+			productReference = F41934F92F4BFAC700CA8F99 /* MouseScope */;
 			productType = "com.apple.product-type.tool";
 		};
 		F4ACAAB22F4BF2CE0000EF3E /* MouseScopeApp */ = {
