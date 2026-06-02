@@ -1,0 +1,243 @@
+//
+//  SystemStatusView.swift
+//  MouseScopeApp
+//
+//  Read-only diagnostics: /Applications presence, agent executable hash
+//  (installed vs running), SMAppService registration, whether the agent is
+//  actually running, stale launchctl jobs, and the two TCC permissions the
+//  event tap needs. Status gathering runs on a background task.
+//
+
+import SwiftUI
+
+struct SystemStatusView: View {
+    let installer: AgentInstaller
+
+    @State private var snapshot: SystemStatusSnapshot?
+    @State private var lastRefresh = Date()
+    @State private var isRefreshing = false
+    @State private var isWorking = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("System Status").font(.title2.weight(.semibold))
+                    Spacer()
+                    Button {
+                        Task { await refresh() }
+                    } label: {
+                        if isRefreshing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isRefreshing)
+                }
+
+                statusRow(
+                    title: "/Applications/ bundle",
+                    value: snapshot.map { $0.installedAppExists ? "Present" : "Missing" } ?? "Checking…",
+                    tone: tone(snapshot?.installedAppExists),
+                    detail: "Expected at \(AgentInstaller.targetURL.path). Use the Setup tab to deploy."
+                )
+
+                statusRow(
+                    title: "Agent executable hash",
+                    value: hashValue,
+                    tone: hashTone,
+                    detail: hashDetail
+                )
+
+                statusRow(
+                    title: "Agent registration",
+                    value: installer.agentStatusDescription,
+                    tone: installer.isAgentEnabled ? .ok : .warn,
+                    detail: "SMAppService registration state for \(AgentInstaller.agentLabel)."
+                )
+
+                statusRow(
+                    title: "Agent running",
+                    value: snapshot.map { $0.agentRunning ? "Running" : "Stopped" } ?? "Checking…",
+                    tone: tone(snapshot?.agentRunning),
+                    detail: "Whether launchd currently has a process for the agent label."
+                )
+
+                statusRow(
+                    title: "launchctl jobs",
+                    value: jobsValue,
+                    tone: tone(snapshot.map { $0.staleJobs.isEmpty }),
+                    detail: jobsDetail
+                )
+
+                statusRow(
+                    title: "Input Monitoring",
+                    value: snapshot.map { $0.inputMonitoringGranted ? "Granted" : "Not granted" } ?? "Checking…",
+                    tone: tone(snapshot?.inputMonitoringGranted),
+                    detail: "Required by the event tap. Without it the tap times out and freezes input."
+                )
+
+                statusRow(
+                    title: "Accessibility",
+                    value: snapshot.map { $0.accessibilityGranted ? "Granted" : "Not granted" } ?? "Checking…",
+                    tone: tone(snapshot?.accessibilityGranted),
+                    detail: "Required to modify and post events (button remapping, scroll inversion)."
+                )
+
+                actions
+
+                Text("Last refresh: \(lastRefresh.formatted(date: .omitted, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .task { await refresh() }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        HStack(spacing: 12) {
+            if let snapshot,
+               snapshot.installedAppExists,
+               snapshot.runningAgentHash != nil,
+               snapshot.installedAgentHash != snapshot.runningAgentHash {
+                Button("Sync to /Applications/") {
+                    isWorking = true
+                    installer.installAndRelaunch()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isWorking)
+            }
+
+            if let snapshot, !snapshot.staleJobs.isEmpty {
+                Button("Clean up stale jobs") {
+                    Task {
+                        isWorking = true
+                        await installer.cleanupStaleJobs()
+                        await refresh()
+                        isWorking = false
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isWorking)
+            }
+
+            if let snapshot, !snapshot.inputMonitoringGranted {
+                Button("Input Monitoring…") { installer.openSettings(.inputMonitoring) }
+                    .buttonStyle(.bordered)
+            }
+
+            if let snapshot, !snapshot.accessibilityGranted {
+                Button("Accessibility…") { installer.openSettings(.accessibility) }
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private var hashValue: String {
+        guard let snapshot else { return "Checking…" }
+        guard let installed = snapshot.installedAgentHash else { return "—" }
+        guard let running = snapshot.runningAgentHash else { return "Running build unavailable" }
+        return installed == running ? "In sync" : "Out of date"
+    }
+
+    private var hashTone: Tone {
+        guard let snapshot, let i = snapshot.installedAgentHash, let r = snapshot.runningAgentHash else { return .neutral }
+        return i == r ? .ok : .warn
+    }
+
+    private var hashDetail: String {
+        guard let snapshot else { return "Computing SHA-256 of the installed and running agent…" }
+        guard let installed = snapshot.installedAgentHash else { return "No installed agent to compare against." }
+        guard let running = snapshot.runningAgentHash else { return "Could not read the running build's agent." }
+        let p = { (s: String) in s.prefix(12) }
+        return installed == running
+            ? "SHA-256 \(p(installed))… matches the running build."
+            : "Installed \(p(installed))…  ≠  Running \(p(running))… — use Sync."
+    }
+
+    private var jobsValue: String {
+        guard let snapshot else { return "Checking…" }
+        let count = snapshot.staleJobs.count
+        return count == 0 ? "Clean" : "\(count) stale"
+    }
+
+    private var jobsDetail: String {
+        guard let snapshot else { return "Reading launchctl list on a background task…" }
+        if snapshot.staleJobs.isEmpty {
+            return "Only \(AgentInstaller.agentLabel) is registered."
+        }
+        return "Leftover jobs from a previous bundle ID keep running old code:\n\(snapshot.staleJobs.joined(separator: "\n"))\n\nClean up to boot them out."
+    }
+
+    private func refresh() async {
+        isRefreshing = true
+        installer.refresh()
+        snapshot = await installer.gatherSystemStatusSnapshot()
+        lastRefresh = Date()
+        isRefreshing = false
+        isWorking = false
+    }
+
+    private func tone(_ ok: Bool?) -> Tone {
+        guard let ok else { return .neutral }
+        return ok ? .ok : .warn
+    }
+
+    private enum Tone {
+        case ok, warn, neutral
+
+        var color: Color {
+            switch self {
+            case .ok:      .green
+            case .warn:    .orange
+            case .neutral: .secondary
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .ok:      "checkmark.circle.fill"
+            case .warn:    "exclamationmark.triangle.fill"
+            case .neutral: "minus.circle"
+            }
+        }
+    }
+
+    private func statusRow(title: String, value: String, tone: Tone, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: tone.symbol)
+                .foregroundStyle(tone.color)
+                .imageScale(.large)
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    Text(value)
+                        .font(.body.monospaced())
+                        .foregroundStyle(tone.color)
+                }
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.secondary)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+#Preview {
+    SystemStatusView(installer: AgentInstaller())
+        .frame(width: 460, height: 560)
+}

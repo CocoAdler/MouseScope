@@ -7,18 +7,20 @@ This document explains how to configure the Xcode project for the LaunchAgent ar
 ```
 MouseScope/
 ├── MouseScopeApp/           # Host App (SwiftUI)
-│   ├── MouseScopeApp.swift
-│   ├── Info.plist
-│   ├── MouseScopeApp.entitlements
+│   ├── MouseScopeAppApp.swift
+│   ├── ContentView.swift
+│   ├── Assets.xcassets
 │   └── LaunchAgents/
-│       └── com.mousescope.agent.plist
-├── MouseScopeAgent/         # LaunchAgent (background daemon)
-│   ├── main.swift
-│   ├── Info.plist
-│   └── MouseScopeAgent.entitlements
-└── MouseScope/              # (old CLI tool - can be removed)
+│       └── com.adlerscope.mousescope.agent.plist
+└── MouseScopeAgent/         # LaunchAgent (background daemon)
     └── main.swift
 ```
+
+Both source folders are Xcode 16 synchronized groups, so files added to them are
+picked up automatically. Info.plist is auto-generated
+(`GENERATE_INFOPLIST_FILE = YES`); there are no separate Info.plist or
+`.entitlements` files. The App Sandbox is disabled via the
+`ENABLE_APP_SANDBOX = NO` build setting (required for CGEventTap).
 
 ## Step 1: Create the App Target
 
@@ -26,14 +28,13 @@ MouseScope/
 2. Choose **macOS → App**
 3. Configure:
    - Product Name: `MouseScopeApp`
-   - Bundle Identifier: `com.mousescope.app`
+   - Bundle Identifier: `com.adlerscope.mousescope.app`
    - Interface: SwiftUI
    - Language: Swift
 4. Click **Finish**
-5. Delete the auto-generated files (ContentView.swift, MouseScopeAppApp.swift, Assets)
-6. Drag `MouseScopeApp/MouseScopeApp.swift` into the target
-7. Set the Info.plist: Target → Build Settings → search "Info.plist" → set to `MouseScopeApp/Info.plist`
-8. Set Entitlements: Target → Build Settings → search "Entitlements" → set to `MouseScopeApp/MouseScopeApp.entitlements`
+5. Keep the `MouseScopeApp/` folder as a synchronized group (`MouseScopeAppApp.swift`, `ContentView.swift`, `Assets.xcassets`)
+6. Leave `GENERATE_INFOPLIST_FILE = YES` (no manual Info.plist)
+7. Set `ENABLE_APP_SANDBOX = NO` in Build Settings (required for CGEventTap)
 
 ## Step 2: Create the Agent Target
 
@@ -41,13 +42,11 @@ MouseScope/
 2. Choose **macOS → Command Line Tool**
 3. Configure:
    - Product Name: `MouseScopeAgent`
-   - Bundle Identifier: `com.mousescope.agent`
+   - Bundle Identifier: `com.adlerscope.mousescope.agent`
    - Language: Swift
 4. Click **Finish**
-5. Delete the auto-generated main.swift
-6. Drag `MouseScopeAgent/main.swift` into the target
-7. Set the Info.plist: Target → Build Settings → search "Info.plist" → set to `MouseScopeAgent/Info.plist`
-8. Set Entitlements: Target → Build Settings → search "Entitlements" → set to `MouseScopeAgent/MouseScopeAgent.entitlements`
+5. Keep the `MouseScopeAgent/` folder as a synchronized group containing `main.swift`
+6. Set `ENABLE_APP_SANDBOX = NO` in Build Settings (required for CGEventTap)
 
 ## Step 3: Embed Agent in App Bundle
 
@@ -68,7 +67,7 @@ MouseScope/
 5. Configure:
    - Destination: `Wrapper`
    - Subpath: `Contents/Library/LaunchAgents`
-6. Click **+** and add `com.mousescope.agent.plist`
+6. Click **+** and add `com.adlerscope.mousescope.agent.plist`
 
 ## Step 5: Configure Build Settings
 
@@ -116,7 +115,7 @@ launchctl list | grep mousescope
 ## Troubleshooting
 
 ### "Agent Not Found"
-- Ensure the plist is at `MouseScopeApp.app/Contents/Library/LaunchAgents/com.mousescope.agent.plist`
+- Ensure the plist is at `MouseScopeApp.app/Contents/Library/LaunchAgents/com.adlerscope.mousescope.agent.plist`
 - Check that BundleProgram path is correct
 
 ### "Requires Approval"

@@ -13,7 +13,7 @@ import os
 
 // MARK: - Logger
 
-private let logger = Logger(subsystem: "com.adlerscope.agent", category: "Remapper")
+private let logger = Logger(subsystem: "com.adlerscope.mousescope.agent", category: "Remapper")
 
 // MARK: - Keyboard Shortcut Definition
 
@@ -117,18 +117,26 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         }
     }
 
-    // Handle vertical scroll inversion
+    // Handle vertical scroll inversion (discrete mouse wheel only)
     if invertVerticalScroll && eventType == .scrollWheel {
-        // Axis1 = vertical (Y), Axis2 = horizontal (X)
-        let scrollDeltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
-        let scrollDeltaYFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-        let scrollDeltaYPixels = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
-        
-        // Only invert vertical (Axis1), not horizontal (Axis2)
-        if scrollDeltaY != 0 {
-            event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -scrollDeltaY)
-            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -scrollDeltaYFixed)
-            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -scrollDeltaYPixels)
+        // Continuous scroll (trackpad, including the MacBook trackpad via
+        // Continuity/Universal Control) carries a synthetic momentum phase.
+        // Flipping those deltas mid-gesture breaks the momentum continuity, which
+        // makes the OS interrupt the momentum phase and snap the content back.
+        // Restrict inversion to discrete wheel events and leave the trackpad alone.
+        let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous)
+        if isContinuous == 0 {
+            // Axis1 = vertical (Y), Axis2 = horizontal (X)
+            let scrollDeltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+            let scrollDeltaYFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+            let scrollDeltaYPixels = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+
+            // Only invert vertical (Axis1), not horizontal (Axis2)
+            if scrollDeltaY != 0 {
+                event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -scrollDeltaY)
+                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -scrollDeltaYFixed)
+                event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -scrollDeltaYPixels)
+            }
         }
     }
 
@@ -190,6 +198,27 @@ func setupHIDManager() {
     }
 }
 
+// MARK: - Permission Preflight
+
+/// Installing a CGEventTap while Input Monitoring is not granted causes the system
+/// to disable the tap by timeout over and over, which freezes ALL input (trackpad,
+/// mouse, keyboard shortcuts) every few seconds. To stay safe, never install the tap
+/// until access is confirmed: request it, then poll so the agent recovers on its own
+/// the moment the user grants permission — without ever holding up the input system.
+func ensureInputMonitoringAccess() {
+    if CGPreflightListenEventAccess() {
+        return
+    }
+
+    logger.error("Input Monitoring not granted. Not installing the event tap (would freeze input). Requesting access...")
+    CGRequestListenEventAccess()
+
+    while !CGPreflightListenEventAccess() {
+        Thread.sleep(forTimeInterval: 2.0)
+    }
+    logger.info("Input Monitoring granted. Continuing startup.")
+}
+
 // MARK: - Main
 
 func main() {
@@ -203,6 +232,9 @@ func main() {
     if let gesture = gestureButtonMapping {
         logger.info("  Gesture Button → \(gesture.description)")
     }
+
+    // Never install the tap without Input Monitoring — doing so freezes input (see above).
+    ensureInputMonitoringAccess()
 
     // Create event tap for mouse buttons, keyboard (for Cmd+Tab blocking), and scroll wheel
     var eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.adlerscope.agent</string>
+    <string>com.adlerscope.mousescope.agent</string>
     
     <key>BundleProgram</key>
     <string>Contents/MacOS/MouseScopeAgent</string>
@@ -22,7 +22,7 @@
     
     <key>AssociatedBundleIdentifiers</key>
     <array>
-        <string>com.adlerscope.MouseScopeApp</string>
+        <string>com.adlerscope.mousescope.app</string>
     </array>
 </dict>
 </plist>

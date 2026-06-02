@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		F4ACAAD32F4BF3B80000EF3E /* MouseScopeAgent in Copy Files */ = {isa = PBXBuildFile; fileRef = F4ACAACA2F4BF2F30000EF3E /* MouseScopeAgent */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		F4ACAADB2F4BF6EB0000EF3E /* MouseScopeAgent in Embed Agent */ = {isa = PBXBuildFile; fileRef = F4ACAACA2F4BF2F30000EF3E /* MouseScopeAgent */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -22,17 +21,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		F4ACAA982F4BE57C0000EF3E /* Copy Files */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 12;
-			dstPath = usr/share/man/man1;
-			dstSubfolderSpec = 6;
-			files = (
-				F4ACAAD32F4BF3B80000EF3E /* MouseScopeAgent in Copy Files */,
-			);
-			name = "Copy Files";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		F4ACAAC82F4BF2F30000EF3E /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -66,7 +54,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F41934F92F4BFAC700CA8F99 /* MouseScope */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = MouseScope; sourceTree = BUILT_PRODUCTS_DIR; };
 		F419350B2F4BFAE600CA8F99 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 		F4ACAAAE2F4BF2750000EF3E /* SETUP.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SETUP.md; sourceTree = "<group>"; };
 		F4ACAAB32F4BF2CE0000EF3E /* MouseScopeApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MouseScopeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -78,7 +65,7 @@
 			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
 			buildPhase = F4ACAAD42F4BF3F90000EF3E /* Copy LaunchAgent Plist */;
 			membershipExceptions = (
-				LaunchAgents/com.adlerscope.agent.plist,
+				LaunchAgents/com.adlerscope.mousescope.agent.plist,
 			);
 		};
 /* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
@@ -100,13 +87,6 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		F4ACAA972F4BE57C0000EF3E /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		F4ACAAB02F4BF2CE0000EF3E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -140,7 +120,6 @@
 			children = (
 				F4ACAAB32F4BF2CE0000EF3E /* MouseScopeApp.app */,
 				F4ACAACA2F4BF2F30000EF3E /* MouseScopeAgent */,
-				F41934F92F4BFAC700CA8F99 /* MouseScope */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -148,25 +127,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		F4ACAA992F4BE57C0000EF3E /* MouseScope */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = F4ACAAA12F4BE57C0000EF3E /* Build configuration list for PBXNativeTarget "MouseScope" */;
-			buildPhases = (
-				F4ACAA962F4BE57C0000EF3E /* Sources */,
-				F4ACAA972F4BE57C0000EF3E /* Frameworks */,
-				F4ACAA982F4BE57C0000EF3E /* Copy Files */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = MouseScope;
-			packageProductDependencies = (
-			);
-			productName = MouseScope;
-			productReference = F41934F92F4BFAC700CA8F99 /* MouseScope */;
-			productType = "com.apple.product-type.tool";
-		};
 		F4ACAAB22F4BF2CE0000EF3E /* MouseScopeApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F4ACAABB2F4BF2CF0000EF3E /* Build configuration list for PBXNativeTarget "MouseScopeApp" */;
@@ -222,11 +182,8 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2640;
-				LastUpgradeCheck = 2640;
+				LastUpgradeCheck = 2650;
 				TargetAttributes = {
-					F4ACAA992F4BE57C0000EF3E = {
-						CreatedOnToolsVersion = 26.4;
-					};
 					F4ACAAB22F4BF2CE0000EF3E = {
 						CreatedOnToolsVersion = 26.4;
 					};
@@ -249,7 +206,6 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				F4ACAA992F4BE57C0000EF3E /* MouseScope */,
 				F4ACAAB22F4BF2CE0000EF3E /* MouseScopeApp */,
 				F4ACAAC92F4BF2F30000EF3E /* MouseScopeAgent */,
 			);
@@ -267,13 +223,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		F4ACAA962F4BE57C0000EF3E /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		F4ACAAAF2F4BF2CE0000EF3E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -333,6 +282,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -358,6 +308,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -397,6 +348,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -415,33 +367,8 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
-			};
-			name = Release;
-		};
-		F4ACAAA22F4BE57C0000EF3E /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = YES;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
-		};
-		F4ACAAA32F4BE57C0000EF3E /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = YES;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
@@ -453,6 +380,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -465,7 +393,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.adlerscope.MouseScopeApp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adlerscope.mousescope.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -485,6 +413,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -497,7 +426,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.adlerscope.MouseScopeApp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adlerscope.mousescope.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -513,8 +442,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adlerscope.mousescope.agent;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -526,8 +457,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adlerscope.mousescope.agent;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -543,15 +476,6 @@
 			buildConfigurations = (
 				F4ACAA9F2F4BE57C0000EF3E /* Debug */,
 				F4ACAAA02F4BE57C0000EF3E /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		F4ACAAA12F4BE57C0000EF3E /* Build configuration list for PBXNativeTarget "MouseScope" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				F4ACAAA22F4BE57C0000EF3E /* Debug */,
-				F4ACAAA32F4BE57C0000EF3E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

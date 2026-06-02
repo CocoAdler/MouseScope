@@ -2,7 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Date:** 2026-02-23
+**Created:** 2026-02-23
+**Updated:** 2026-06-02
 
 ---
 
@@ -16,15 +17,22 @@ MouseScope is a macOS LaunchAgent-based mouse button remapper for Logitech MX Ma
 
 ```
 MouseScope/
-├── MouseScopeApp/          SwiftUI host application
-│   ├── MouseScopeAppApp.swift   App entry + AgentManager (SMAppService)
-│   ├── ContentView.swift        UI for enable/disable/status
+├── MouseScopeApp/                  SwiftUI host application (three-tab UI)
+│   ├── MouseScopeAppApp.swift          App entry (WindowGroup → ContentView)
+│   ├── ContentView.swift               TabView: Setup / System Status / Settings
+│   ├── AgentInstaller.swift            @Observable engine: install/relaunch, SMAppService, diagnostics
+│   ├── SetupView.swift                 Install & Relaunch, Enable/Disable
+│   ├── SystemStatusView.swift          Diagnostics (hash, registration, jobs, permissions)
+│   ├── SettingsView.swift              Button mappings + permission links
 │   └── LaunchAgents/
-│       └── com.adlerscope.agent.plist   LaunchAgent configuration
-├── MouseScopeAgent/        Background daemon
-│   └── main.swift          CGEventTap + IOHIDManager remapper
-└── Docs/                   IOHIDManager API documentation
+│       └── com.adlerscope.mousescope.agent.plist   LaunchAgent configuration
+└── MouseScopeAgent/                Background daemon
+    └── main.swift                  CGEventTap + IOHIDManager remapper
 ```
+
+The host UI follows the MarkdownQuickLook pattern: an `@Observable` `AgentInstaller`
+(no Combine) shared across three tabs. Source folders are Xcode 16 synchronized
+groups, so new files are picked up without editing the project file.
 
 ---
 
@@ -33,9 +41,10 @@ MouseScope/
 | Technology | Purpose |
 |------------|---------|
 | **SMAppService** | macOS 13+ API for managing LaunchAgents from app bundles |
-| **CGEventTap** | Intercept and block/modify input events (requires Accessibility) |
+| **CGEventTap** | Intercept and block/modify input events (requires Accessibility + Input Monitoring) |
 | **IOHIDManager** | Read raw HID device events (for Logitech gesture button detection) |
 | **LaunchAgent** | Background daemon managed by launchd |
+| **CGPreflightListenEventAccess** | Checks Input Monitoring before installing the tap (see Permissions) |
 
 ---
 
@@ -52,44 +61,76 @@ Configured in `MouseScopeAgent/main.swift`:
 
 CGEventTap uses 0-indexed button numbers for `otherMouse` events (Button 3 = index 2).
 
+Vertical scroll inversion is restricted to the **discrete mouse wheel**
+(`kCGScrollWheelEventIsContinuous == 0`). Continuous trackpad scroll (including the
+MacBook trackpad over Continuity) is left untouched — inverting its deltas mid-gesture
+broke the synthetic momentum phase and caused the content to snap back.
+
 ---
 
 ## Build and Run
 
-1. Open `MouseScope.xcodeproj` in Xcode
-2. Build the project (⌘B)
-3. Run MouseScopeApp
-4. Click "Enable" to register the LaunchAgent
-5. Grant Accessibility permission to `MouseScopeAgent`
+1. Open `MouseScope.xcodeproj` in Xcode and build (⌘B) — must be a **signed** build;
+   SMAppService refuses to load an unsigned LaunchAgent ("Codesigning failure").
+2. Run MouseScopeApp.
+3. **Setup tab → Install & Relaunch** deploys the build to `/Applications/` and
+   reopens from there (the agent must live in a stable, signed location).
+4. **Setup tab → Enable** registers the LaunchAgent via SMAppService.
+5. Grant **Input Monitoring** and **Accessibility** (see Permissions).
+
+> Do not use `xcodebuild ... CODE_SIGNING_ALLOWED=NO` for the copy that lands in
+> `/Applications/` — the resulting unsigned agent cannot be loaded by launchd.
 
 ---
 
 ## Installation
 
-Copy the built app to `/Applications` for persistence:
+Installation is handled in-app by `AgentInstaller` (Setup tab), not by manual copy:
 
-```bash
-cp -R ~/Library/Developer/Xcode/DerivedData/MouseScope-*/Build/Products/Debug/MouseScopeApp.app /Applications/
-```
-
-Then launch from `/Applications/MouseScopeApp.app` and re-enable the agent.
+- **Install & Relaunch** (`AgentInstaller.installAndRelaunch`): copies the bundle to
+  `/Applications/MouseScopeApp.app`, then relaunches from there via `open -n` and exits.
+  Registration is deferred to the relaunched copy because SMAppService binds the plist
+  of the *current* bundle.
+- **Enable / Disable**: `SMAppService.register()` / `.unregister()`.
 
 ---
 
 ## Permissions
 
-The agent requires **Accessibility** permission to intercept input events:
+The agent needs **both** TCC permissions for `MouseScopeAgent`:
 
-- System Settings → Privacy & Security → Accessibility
-- Add: `/Applications/MouseScopeApp.app/Contents/MacOS/MouseScopeAgent`
+| Permission | Why | Pane |
+|------------|-----|------|
+| **Input Monitoring** | Deliver events to the tap. **Without it the tap is disabled by timeout repeatedly and freezes ALL input every few seconds.** | Privacy & Security → Input Monitoring |
+| **Accessibility** | Modify/post events (button remap, scroll inversion) | Privacy & Security → Accessibility |
+
+Path to grant: `/Applications/MouseScopeApp.app/Contents/MacOS/MouseScopeAgent`.
+
+To stay safe, `MouseScopeAgent/main.swift` calls `ensureInputMonitoringAccess()`
+before `CGEvent.tapCreate`: if `CGPreflightListenEventAccess()` is false it never
+installs the tap (which would freeze input), requests access, and polls until granted.
+
+---
+
+## System Status
+
+The **System Status** tab (`SystemStatusView` + `AgentInstaller.gatherSystemStatusSnapshot`)
+surfaces, off the main actor, the exact signals that each caused an incident:
+
+- **/Applications bundle** present
+- **Agent executable hash** — installed vs. running build (catches stale binaries)
+- **Agent registration** — SMAppService status
+- **Agent running** — parsed from `launchctl list`
+- **launchctl jobs** — stale/duplicate labels from old bundle IDs, with one-click cleanup (`launchctl bootout`)
+- **Input Monitoring** / **Accessibility** — TCC state, with links to the panes
 
 ---
 
 ## LaunchAgent
 
-The plist at `Contents/Library/LaunchAgents/com.adlerscope.agent.plist` configures:
+The plist at `Contents/Library/LaunchAgents/com.adlerscope.mousescope.agent.plist` configures:
 
-- **Label**: `com.adlerscope.agent`
+- **Label**: `com.adlerscope.mousescope.agent`
 - **BundleProgram**: `Contents/MacOS/MouseScopeAgent`
 - **RunAtLoad**: true
 - **KeepAlive**: Restart on non-successful exit
@@ -101,7 +142,7 @@ The plist at `Contents/Library/LaunchAgents/com.adlerscope.agent.plist` configur
 View agent logs with:
 
 ```bash
-log show --predicate 'subsystem == "com.adlerscope.agent"' --last 5m
+log show --predicate 'subsystem == "com.adlerscope.mousescope.agent"' --last 5m
 ```
 
 ---
@@ -110,7 +151,8 @@ log show --predicate 'subsystem == "com.adlerscope.agent"' --last 5m
 
 | Issue | Solution |
 |-------|----------|
-| Agent not running | Check Accessibility permission |
-| Buttons not remapped | Verify agent is enabled (`launchctl list \| grep adlerscope`) |
-| Agent exits immediately | Grant Accessibility permission, then re-enable |
-| Old agent still running | `launchctl remove com.adlerscope.agent` and re-enable |
+| Input freezes every few seconds | Grant **Input Monitoring** to MouseScopeAgent (missing permission times out the tap) |
+| "Codesigning failure" on Enable | The `/Applications/` copy is unsigned — reinstall a signed build (no `CODE_SIGNING_ALLOWED=NO`) |
+| Buttons not remapped | Check the System Status tab: agent running, Input Monitoring + Accessibility granted |
+| Stale/duplicate agent after rename | System Status tab → "Clean up stale jobs" (or `launchctl bootout gui/$(id -u)/<label>`) |
+| Old behavior persists after update | System Status tab → Agent hash "Out of date" → "Sync to /Applications/" |
