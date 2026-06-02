@@ -32,6 +32,12 @@ struct SystemStatusSnapshot: Sendable, Equatable {
     let staleJobs: [String]
     let inputMonitoringGranted: Bool
     let accessibilityGranted: Bool
+    /// Seconds since the agent last refreshed its heartbeat, or `nil` if the
+    /// heartbeat file is missing. A running agent with a stale/missing heartbeat
+    /// is the "process alive, tap dead" state.
+    let heartbeatAge: TimeInterval?
+    /// Whether the agent reported its event tap as enabled in the last heartbeat.
+    let tapEnabled: Bool
 }
 
 @MainActor
@@ -53,10 +59,24 @@ final class AgentInstaller {
     nonisolated static let agentExecutableName = "MouseScopeAgent"
     nonisolated static let targetURL = URL(fileURLWithPath: "/Applications/MouseScopeApp.app")
 
+    /// Shared heartbeat file the agent publishes (see `MouseScopeAgent/main.swift`).
+    /// Neither target is sandboxed, so both resolve this to the same user path.
+    nonisolated static let heartbeatURL = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("MouseScope/agent-heartbeat")
+
+    /// A heartbeat older than this means the agent's run loop/tap is not healthy.
+    /// The agent refreshes every 5 s, so this tolerates a couple of missed beats.
+    nonisolated static let heartbeatStaleThreshold: TimeInterval = 15
+
     private let agentService = SMAppService.agent(plistName: AgentInstaller.agentPlistName)
 
     private(set) var state: InstallState = .unknown
     private(set) var agentStatus: SMAppService.Status = .notRegistered
+
+    /// Guards the heartbeat-based auto-restart against tight loops: we re-heal at
+    /// most once per this interval (a fresh agent needs a moment to start beating).
+    private var lastAutoHeal: Date?
 
     var isRunningFromApplications: Bool {
         Bundle.main.bundleURL.standardizedFileURL == Self.targetURL.standardizedFileURL
@@ -121,6 +141,9 @@ final class AgentInstaller {
             return
         }
         refresh()
+        // Registration may have launched the agent before its permissions took
+        // effect; force a clean restart so the tap is created under current TCC.
+        Task { await restartAgent() }
     }
 
     func disable() {
@@ -172,6 +195,7 @@ final class AgentInstaller {
             let entries = Self.launchctlEntries()
             let agentRunning = entries.contains { $0.label == Self.agentLabel && $0.running }
             let stale = Self.staleAgentLabels(from: entries)
+            let heartbeat = Self.readHeartbeat()
             return SystemStatusSnapshot(
                 installedAppExists: exists,
                 installedAgentHash: installedHash,
@@ -179,9 +203,60 @@ final class AgentInstaller {
                 agentRunning: agentRunning,
                 staleJobs: stale,
                 inputMonitoringGranted: CGPreflightListenEventAccess(),
-                accessibilityGranted: AXIsProcessTrusted()
+                accessibilityGranted: AXIsProcessTrusted(),
+                heartbeatAge: heartbeat.age,
+                tapEnabled: heartbeat.tapEnabled
             )
         }.value
+    }
+
+    /// If launchd has an agent process for the current build but its tap heartbeat
+    /// is stale or missing ("running, tap dead"), restart it once so the tap is
+    /// recreated under the current TCC grants. Returns a fresh snapshot if it
+    /// restarted, else `nil`. Only heals the deployed build (hashes match), so it
+    /// never pointlessly bounces an out-of-date agent.
+    func autoHealIfNeeded(_ snapshot: SystemStatusSnapshot) async -> SystemStatusSnapshot? {
+        guard snapshot.agentRunning,
+              let installed = snapshot.installedAgentHash,
+              installed == snapshot.runningAgentHash else { return nil }
+        let isStale = snapshot.heartbeatAge.map { $0 > Self.heartbeatStaleThreshold } ?? true
+        guard isStale else { return nil }
+        if let last = lastAutoHeal, Date().timeIntervalSince(last) < 30 { return nil }
+        lastAutoHeal = Date()
+        Logger.installer.warning("Agent running but tap heartbeat stale — auto-restarting agent")
+        await restartAgent()
+        try? await Task.sleep(for: .seconds(2))
+        return await gatherSystemStatusSnapshot()
+    }
+
+    /// Force a clean agent process via `launchctl kickstart -k`. The tap is only
+    /// (re)created on a fresh start, and macOS applies TCC grants made while the
+    /// process was already running only after such a restart.
+    func restartAgent() async {
+        await Task.detached(priority: .userInitiated) {
+            do {
+                try Self.runChecking("/bin/launchctl", arguments: ["kickstart", "-k", "gui/\(getuid())/\(Self.agentLabel)"])
+                Logger.installer.info("Kickstarted agent")
+            } catch {
+                Logger.installer.error("Kickstart failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }.value
+    }
+
+    /// Read and parse the agent heartbeat file: line 1 epoch seconds, line 2
+    /// `1`/`0` tap-enabled. Returns `(nil, false)` when absent or unparseable.
+    nonisolated static func readHeartbeat() -> (age: TimeInterval?, tapEnabled: Bool) {
+        guard let text = try? String(contentsOf: heartbeatURL, encoding: .utf8) else {
+            return (nil, false)
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let first = lines.first,
+              let timestamp = TimeInterval(first.trimmingCharacters(in: .whitespaces)) else {
+            return (nil, false)
+        }
+        let age = Date().timeIntervalSince1970 - timestamp
+        let enabled = lines.count > 1 && lines[1].trimmingCharacters(in: .whitespaces) == "1"
+        return (age, enabled)
     }
 
     /// Boot out every launchd job that looks like one of ours but is not the

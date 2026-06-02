@@ -51,6 +51,8 @@ let invertVerticalScroll = true
 
 var gestureButtonPressed = false
 var hidManager: IOHIDManager?
+var tapPort: CFMachPort?
+var lastEventTime: TimeInterval = 0
 
 // MARK: - Keyboard Event Simulation
 
@@ -84,6 +86,10 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
     }
 
     let eventType = type
+
+    // Record that a real event reached the tap, so the heartbeat can report not
+    // just "tap enabled" but "tap is actually delivering events" to the host app.
+    lastEventTime = Date().timeIntervalSince1970
 
     // Handle keyboard events (for gesture button Cmd+Tab blocking)
     if eventType == .keyDown || eventType == .keyUp {
@@ -219,6 +225,45 @@ func ensureInputMonitoringAccess() {
     logger.info("Input Monitoring granted. Continuing startup.")
 }
 
+// MARK: - Heartbeat
+
+/// The host app cannot read the agent's tap state directly: it is a separate
+/// process with its own TCC identity, and "launchd has a process for the label"
+/// says nothing about whether the event tap is actually live. A running agent
+/// whose tap was created before its permissions took effect looks identical to a
+/// healthy one. So the agent publishes a heartbeat the app polls: a fresh file
+/// with `tapEnabled == 1` means the run loop is alive and the tap is enabled,
+/// and `lastEventTime` shows when an event last reached the tap.
+let heartbeatURL: URL = {
+    let dir = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("MouseScope", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir.appendingPathComponent("agent-heartbeat")
+}()
+
+func writeHeartbeat(tapEnabled: Bool) {
+    let now = Date().timeIntervalSince1970
+    let contents = "\(now)\n\(tapEnabled ? 1 : 0)\n\(lastEventTime)\n"
+    try? Data(contents.utf8).write(to: heartbeatURL, options: .atomic)
+}
+
+/// Fires on the agent's run loop (same thread as the tap callback, so reads of
+/// `tapPort`/`lastEventTime` are race-free). Verifies the tap is still enabled,
+/// re-enables it defensively if not, and refreshes the heartbeat.
+func heartbeatTimerCallback(_ timer: CFRunLoopTimer?, _ info: UnsafeMutableRawPointer?) {
+    var enabled = true
+    if let tap = tapPort {
+        enabled = CGEvent.tapIsEnabled(tap: tap)
+        if !enabled {
+            logger.warning("Event tap found disabled by heartbeat check; re-enabling")
+            CGEvent.tapEnable(tap: tap, enable: true)
+            enabled = CGEvent.tapIsEnabled(tap: tap)
+        }
+    }
+    writeHeartbeat(tapEnabled: enabled)
+}
+
 // MARK: - Main
 
 func main() {
@@ -263,6 +308,16 @@ func main() {
     let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
     CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
     CGEvent.tapEnable(tap: eventTap, enable: true)
+    tapPort = eventTap
+
+    // Publish tap health on a timer so the host app can distinguish a live tap
+    // from a mere running process (see Heartbeat above). A CFRunLoopTimer keeps
+    // this on the same thread as the tap callback — no shared-state races.
+    writeHeartbeat(tapEnabled: true)
+    let heartbeatTimer = CFRunLoopTimerCreate(
+        kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + 5.0, 5.0, 0, 0, heartbeatTimerCallback, nil
+    )
+    CFRunLoopAddTimer(CFRunLoopGetCurrent(), heartbeatTimer, .commonModes)
 
     // Setup HID manager for gesture button detection
     setupHIDManager()

@@ -59,10 +59,17 @@ struct SystemStatusView: View {
                 )
 
                 statusRow(
+                    title: "Event tap",
+                    value: tapValue,
+                    tone: tapTone,
+                    detail: tapDetail
+                )
+
+                statusRow(
                     title: "Agent running",
                     value: snapshot.map { $0.agentRunning ? "Running" : "Stopped" } ?? "Checking…",
                     tone: tone(snapshot?.agentRunning),
-                    detail: "Whether launchd currently has a process for the agent label."
+                    detail: "Whether launchd has a process for the agent label — process presence only. See Event tap for whether it actually works."
                 )
 
                 statusRow(
@@ -113,6 +120,18 @@ struct SystemStatusView: View {
                 .disabled(isWorking)
             }
 
+            if let snapshot, snapshot.agentRunning {
+                if tapHealthy(snapshot) {
+                    Button("Restart agent") { triggerRestart() }
+                        .buttonStyle(.bordered)
+                        .disabled(isWorking)
+                } else {
+                    Button("Restart agent") { triggerRestart() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isWorking)
+                }
+            }
+
             if let snapshot, !snapshot.staleJobs.isEmpty {
                 Button("Clean up stale jobs") {
                     Task {
@@ -136,6 +155,32 @@ struct SystemStatusView: View {
                     .buttonStyle(.bordered)
             }
         }
+    }
+
+    private func tapHealthy(_ s: SystemStatusSnapshot) -> Bool {
+        guard let age = s.heartbeatAge, age <= AgentInstaller.heartbeatStaleThreshold else { return false }
+        return s.tapEnabled
+    }
+
+    private var tapValue: String {
+        guard let snapshot else { return "Checking…" }
+        return tapHealthy(snapshot) ? "Active" : "Not responding"
+    }
+
+    private var tapTone: Tone {
+        guard let snapshot else { return .neutral }
+        return tapHealthy(snapshot) ? .ok : .warn
+    }
+
+    private var tapDetail: String {
+        guard let snapshot else { return "Reading the agent heartbeat…" }
+        if tapHealthy(snapshot) {
+            return "The agent's event tap is live and refreshing its heartbeat — remapping is working."
+        }
+        if snapshot.heartbeatAge == nil {
+            return "No heartbeat from the agent. The process may be running with a dead tap (e.g. permissions granted after launch). Restart the agent."
+        }
+        return "Heartbeat is stale (tap not refreshing or disabled). Restart the agent to recreate the tap under current permissions."
     }
 
     private var hashValue: String {
@@ -174,10 +219,22 @@ struct SystemStatusView: View {
         return "Leftover jobs from a previous bundle ID keep running old code:\n\(snapshot.staleJobs.joined(separator: "\n"))\n\nClean up to boot them out."
     }
 
+    private func triggerRestart() {
+        Task {
+            isWorking = true
+            await installer.restartAgent()
+            try? await Task.sleep(for: .seconds(2))
+            await refresh()
+        }
+    }
+
     private func refresh() async {
         isRefreshing = true
         installer.refresh()
-        snapshot = await installer.gatherSystemStatusSnapshot()
+        let gathered = await installer.gatherSystemStatusSnapshot()
+        // "Running but tap dead" self-heals here: a stale heartbeat triggers one
+        // guarded agent restart, and we show the post-restart snapshot.
+        snapshot = await installer.autoHealIfNeeded(gathered) ?? gathered
         lastRefresh = Date()
         isRefreshing = false
         isWorking = false

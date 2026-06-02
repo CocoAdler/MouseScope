@@ -120,9 +120,40 @@ surfaces, off the main actor, the exact signals that each caused an incident:
 - **/Applications bundle** present
 - **Agent executable hash** — installed vs. running build (catches stale binaries)
 - **Agent registration** — SMAppService status
-- **Agent running** — parsed from `launchctl list`
+- **Event tap** — the real "is it working" check: reads **Active** only when the agent's
+  heartbeat is fresh *and* the tap reports enabled (see Tap Health & Auto-Restart)
+- **Agent running** — parsed from `launchctl list`. **Process presence only** — a process
+  can be alive with a dead tap, so this is weaker than Event tap
 - **launchctl jobs** — stale/duplicate labels from old bundle IDs, with one-click cleanup (`launchctl bootout`)
-- **Input Monitoring** / **Accessibility** — TCC state, with links to the panes
+- **Input Monitoring** / **Accessibility** — TCC state, with links to the panes. These report
+  the **host app's** TCC, not the agent's (separate process/identity) — which is why the
+  agent-published heartbeat, not these, is the authoritative tap-health signal
+
+---
+
+## Tap Health & Auto-Restart
+
+"Agent running" only means launchd has a process for the label — a process can stay
+alive with a **dead event tap**. This happens when the agent is launched *before* its
+Accessibility / Input Monitoring grants take effect: macOS applies such grants only to
+a process started *after* the grant, and because the agent never crashes, `KeepAlive`
+does not restart it. That state once looked identical to a healthy agent and caused an
+incident where every button silently fell back to its native behavior.
+
+To make it observable and self-healing:
+
+- **Heartbeat** — the agent writes `~/Library/Application Support/MouseScope/agent-heartbeat`
+  every 5 s via a `CFRunLoopTimer` on the tap's run loop (same thread as the tap callback,
+  so no shared-state races). It records a timestamp, the tap's `CGEvent.tapIsEnabled`
+  state, and when the tap last saw an event. The timer also re-enables the tap defensively
+  if it finds it disabled. The host app reads this file (both targets are unsandboxed, so
+  the path resolves identically); the **Event tap** row is `Active` only when the heartbeat
+  is fresh (< 15 s) and the tap is enabled.
+- **Auto-restart** — `AgentInstaller` runs `launchctl kickstart -k` automatically after
+  **Enable**, and whenever a status refresh sees "agent running (current build) but
+  heartbeat stale/missing" (`autoHealIfNeeded`, guarded to once per 30 s and only for the
+  deployed build). A manual **Restart agent** button is always available. A fresh process
+  recreates the tap under the current TCC grants.
 
 ---
 
@@ -153,6 +184,8 @@ log show --predicate 'subsystem == "com.adlerscope.mousescope.agent"' --last 5m
 |-------|----------|
 | Input freezes every few seconds | Grant **Input Monitoring** to MouseScopeAgent (missing permission times out the tap) |
 | "Codesigning failure" on Enable | The `/Applications/` copy is unsigned — reinstall a signed build (no `CODE_SIGNING_ALLOWED=NO`) |
-| Buttons not remapped | Check the System Status tab: agent running, Input Monitoring + Accessibility granted |
+| Buttons not remapped | Check the System Status tab: **Event tap** Active, Input Monitoring + Accessibility granted |
+| "Agent running" but buttons dead | Tap was created before permissions took effect. System Status auto-restarts on a stale heartbeat; otherwise click **Restart agent** (see Tap Health & Auto-Restart) |
 | Stale/duplicate agent after rename | System Status tab → "Clean up stale jobs" (or `launchctl bootout gui/$(id -u)/<label>`) |
 | Old behavior persists after update | System Status tab → Agent hash "Out of date" → "Sync to /Applications/" |
+| Updated app icon not showing in Dock | The `/Applications` bundle is stale and/or the icon cache is stale. Re-deploy the current build (Install & Relaunch), then reset the icon cache and restart the Dock (`rm -rf "$(getconf DARWIN_USER_CACHE_DIR)"com.apple.iconservices.store; killall Dock iconservicesagent`) |
