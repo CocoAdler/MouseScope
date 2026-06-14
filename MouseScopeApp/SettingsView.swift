@@ -2,14 +2,15 @@
 //  SettingsView.swift
 //  MouseScopeApp
 //
-//  Reference of the fixed button mappings and quick links to the permission
-//  panes the agent depends on.
+//  Reference of the fixed button mappings, the adjustable per-wheel scroll speed,
+//  and quick links to the permission panes the agent depends on.
 //
 
 import SwiftUI
 
 struct SettingsView: View {
     let installer: AgentInstaller
+    @Bindable var scrollSettings: ScrollSettingsStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -23,7 +24,24 @@ struct SettingsView: View {
             }
             .font(.system(.callout, design: .monospaced))
 
-            Text("Vertical scroll is inverted for the discrete mouse wheel only; the trackpad (incl. Continuity) is left untouched.")
+            Divider()
+
+            Text("Scroll Speed").font(.headline)
+
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollWheelControl(
+                    title: "Vertical wheel",
+                    speed: $scrollSettings.verticalSpeed,
+                    inverted: $scrollSettings.verticalInverted
+                )
+                ScrollWheelControl(
+                    title: "Horizontal thumb wheel",
+                    speed: $scrollSettings.horizontalSpeed,
+                    inverted: $scrollSettings.horizontalInverted
+                )
+            }
+
+            Text("Speed and inversion apply to the discrete mouse wheel only; the trackpad (incl. Continuity) is left untouched. Changes take effect within about a second.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -60,7 +78,34 @@ private struct MappingRow: View {
     }
 }
 
+private struct ScrollWheelControl: View {
+    let title: String
+    @Binding var speed: Double
+    @Binding var inverted: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title).frame(width: 170, alignment: .leading)
+            Slider(value: $speed, in: ScrollSettingsStore.minSpeed...ScrollSettingsStore.maxSpeed)
+            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                .font(.system(.callout, design: .monospaced))
+                .frame(width: 52, alignment: .trailing)
+            Toggle("Invert", isOn: $inverted)
+                .toggleStyle(.checkbox)
+        }
+    }
+}
+
 #Preview {
-    SettingsView(installer: AgentInstaller())
-        .frame(width: 460, height: 520)
+    SettingsView(
+        installer: AgentInstaller(),
+        scrollSettings: ScrollSettingsStore(config: .default, persists: false)
+    )
+    .frame(width: 460, height: 520)
+}
+
+#Preview("Wheel control") {
+    ScrollWheelControl(title: "Vertical wheel", speed: .constant(1.5), inverted: .constant(true))
+        .padding()
+        .frame(width: 460)
 }

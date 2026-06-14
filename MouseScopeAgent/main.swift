@@ -43,16 +43,18 @@ let buttonMappings: [Int64: KeyboardShortcut] = [
 // Gesture button mapping (detected via IOHIDManager, blocks keyboard Cmd+Tab)
 let gestureButtonMapping: KeyboardShortcut? = KeyboardShortcut(keyCode: 12, modifiers: .maskCommand, description: "Cmd+Q (Quit App)")
 
-// MARK: - Configuration
-
-let invertVerticalScroll = true
-
 // MARK: - State
 
 var gestureButtonPressed = false
 var hidManager: IOHIDManager?
 var tapPort: CFMachPort?
 var lastEventTime: TimeInterval = 0
+
+/// Per-wheel scroll multipliers. Read and written only on the agent's run loop
+/// (the tap callback and the timers all fire on one run loop, so accesses are
+/// serialized — no locking needed, same reasoning as the heartbeat). A negative
+/// factor inverts that wheel; the magnitude scales speed.
+var scrollConfig = ScrollSpeedConfig.load()
 
 // MARK: - Keyboard Event Simulation
 
@@ -70,6 +72,49 @@ func sendKeyboardShortcut(_ shortcut: KeyboardShortcut) {
         keyUp.flags = shortcut.modifiers
         keyUp.post(tap: .cghidEventTap)
     }
+}
+
+// MARK: - Scroll Speed
+
+enum ScrollAxis {
+    case vertical    // Axis1 (Y)
+    case horizontal  // Axis2 (X)
+}
+
+/// Scale one scroll axis in place by a signed factor (negative = inverted). The
+/// smooth-scroll fields are scaled precisely; the integer line delta is rounded
+/// but kept at ≥1 tick in the resulting direction, so a sub-1× factor never
+/// swallows a physical wheel click on apps that key off the discrete line count.
+/// A factor of exactly 1.0 is a no-op (the axis is left untouched).
+func applyScrollFactor(_ event: CGEvent, axis: ScrollAxis, factor: Double) {
+    if factor == 1.0 { return }
+
+    let lineField: CGEventField
+    let fixedPtField: CGEventField
+    let pixelField: CGEventField
+    switch axis {
+    case .vertical:
+        lineField = .scrollWheelEventDeltaAxis1
+        fixedPtField = .scrollWheelEventFixedPtDeltaAxis1
+        pixelField = .scrollWheelEventPointDeltaAxis1
+    case .horizontal:
+        lineField = .scrollWheelEventDeltaAxis2
+        fixedPtField = .scrollWheelEventFixedPtDeltaAxis2
+        pixelField = .scrollWheelEventPointDeltaAxis2
+    }
+
+    let lineDelta = event.getIntegerValueField(lineField)
+    if lineDelta == 0 { return }  // no motion on this axis for this event
+
+    // Scale the smooth-scroll fields precisely.
+    event.setDoubleValueField(fixedPtField, value: event.getDoubleValueField(fixedPtField) * factor)
+    event.setIntegerValueField(pixelField, value: Int64((Double(event.getIntegerValueField(pixelField)) * factor).rounded()))
+
+    // Line delta: round, but never let a sub-unit factor drop a wheel click.
+    let scaled = Double(lineDelta) * factor
+    var newLine = Int64(scaled.rounded())
+    if newLine == 0 { newLine = scaled < 0 ? -1 : 1 }
+    event.setIntegerValueField(lineField, value: newLine)
 }
 
 // MARK: - CGEventTap Callback
@@ -123,26 +168,17 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         }
     }
 
-    // Handle vertical scroll inversion (discrete mouse wheel only)
-    if invertVerticalScroll && eventType == .scrollWheel {
+    // Apply per-wheel scroll speed/inversion (discrete mouse wheel only).
+    if eventType == .scrollWheel {
         // Continuous scroll (trackpad, including the MacBook trackpad via
         // Continuity/Universal Control) carries a synthetic momentum phase.
-        // Flipping those deltas mid-gesture breaks the momentum continuity, which
+        // Scaling those deltas mid-gesture breaks the momentum continuity, which
         // makes the OS interrupt the momentum phase and snap the content back.
-        // Restrict inversion to discrete wheel events and leave the trackpad alone.
+        // Restrict scaling to discrete wheel events and leave the trackpad alone.
         let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous)
         if isContinuous == 0 {
-            // Axis1 = vertical (Y), Axis2 = horizontal (X)
-            let scrollDeltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
-            let scrollDeltaYFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-            let scrollDeltaYPixels = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
-
-            // Only invert vertical (Axis1), not horizontal (Axis2)
-            if scrollDeltaY != 0 {
-                event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -scrollDeltaY)
-                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -scrollDeltaYFixed)
-                event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -scrollDeltaYPixels)
-            }
+            applyScrollFactor(event, axis: .vertical, factor: scrollConfig.verticalFactor)
+            applyScrollFactor(event, axis: .horizontal, factor: scrollConfig.horizontalFactor)
         }
     }
 
@@ -264,6 +300,20 @@ func heartbeatTimerCallback(_ timer: CFRunLoopTimer?, _ info: UnsafeMutableRawPo
     writeHeartbeat(tapEnabled: enabled)
 }
 
+// MARK: - Config Reload
+
+/// Polls the shared scroll config on the agent's run loop (same thread as the tap
+/// callback, so the swap is race-free). Cheap enough to run every second, which
+/// keeps the Settings sliders responsive enough to tune by feel. Logs only on an
+/// actual change to avoid filling the log.
+func configReloadCallback(_ timer: CFRunLoopTimer?, _ info: UnsafeMutableRawPointer?) {
+    let newConfig = ScrollSpeedConfig.load()
+    if newConfig != scrollConfig {
+        scrollConfig = newConfig
+        logger.info("Scroll config reloaded: vertical=\(newConfig.verticalFactor), horizontal=\(newConfig.horizontalFactor)")
+    }
+}
+
 // MARK: - Main
 
 func main() {
@@ -281,16 +331,15 @@ func main() {
     // Never install the tap without Input Monitoring — doing so freezes input (see above).
     ensureInputMonitoringAccess()
 
-    // Create event tap for mouse buttons, keyboard (for Cmd+Tab blocking), and scroll wheel
-    var eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |
+    // Create event tap for mouse buttons, keyboard (for Cmd+Tab blocking), and scroll
+    // wheel. The scroll wheel is always tapped: the speed factors are read at runtime
+    // and can change to a non-1 value after launch, so the tap must already be live.
+    let eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |
                                   (1 << CGEventType.otherMouseUp.rawValue) |
                                   (1 << CGEventType.keyDown.rawValue) |
-                                  (1 << CGEventType.keyUp.rawValue)
-    
-    if invertVerticalScroll {
-        eventMask |= (1 << CGEventType.scrollWheel.rawValue)
-        logger.info("Vertical scroll inversion enabled")
-    }
+                                  (1 << CGEventType.keyUp.rawValue) |
+                                  (1 << CGEventType.scrollWheel.rawValue)
+    logger.info("Scroll speed: vertical=\(scrollConfig.verticalFactor), horizontal=\(scrollConfig.horizontalFactor)")
 
     guard let eventTap = CGEvent.tapCreate(
         tap: .cgSessionEventTap,
@@ -319,8 +368,18 @@ func main() {
     )
     CFRunLoopAddTimer(CFRunLoopGetCurrent(), heartbeatTimer, .commonModes)
 
+    // Poll the shared scroll config so Settings changes take effect within ~1 s
+    // without restarting the agent (see Config Reload above).
+    let configTimer = CFRunLoopTimerCreate(
+        kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + 1.0, 1.0, 0, 0, configReloadCallback, nil
+    )
+    CFRunLoopAddTimer(CFRunLoopGetCurrent(), configTimer, .commonModes)
+
     // Setup HID manager for gesture button detection
     setupHIDManager()
+
+    // Read the mouse battery over HID++ and publish it for the host app.
+    setupBatteryMonitor()
 
     logger.info("MouseScopeAgent started successfully. Listening for mouse events...")
 

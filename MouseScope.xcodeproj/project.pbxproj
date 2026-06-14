@@ -60,6 +60,17 @@
 		F4ACAACA2F4BF2F30000EF3E /* MouseScopeAgent */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = MouseScopeAgent; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		F4ACAAE02F4BF7000000EF3E /* Exceptions for "MouseScopeApp" folder in "MouseScopeAgent" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				MouseBatteryStatus.swift,
+				ScrollSpeedConfig.swift,
+			);
+			target = F4ACAAC92F4BF2F30000EF3E /* MouseScopeAgent */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
 		F4ACAAD62F4BF4260000EF3E /* Exceptions for "MouseScopeApp" folder in "Copy LaunchAgent Plist" phase from "MouseScopeApp" target */ = {
 			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
@@ -75,6 +86,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				F4ACAAD62F4BF4260000EF3E /* Exceptions for "MouseScopeApp" folder in "Copy LaunchAgent Plist" phase from "MouseScopeApp" target */,
+				F4ACAAE02F4BF7000000EF3E /* Exceptions for "MouseScopeApp" folder in "MouseScopeAgent" target */,
 			);
 			path = MouseScopeApp;
 			sourceTree = "<group>";

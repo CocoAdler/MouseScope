@@ -90,7 +90,14 @@ struct SystemStatusView: View {
                     title: "Accessibility",
                     value: snapshot.map { $0.accessibilityGranted ? "Granted" : "Not granted" } ?? "Checking…",
                     tone: tone(snapshot?.accessibilityGranted),
-                    detail: "Required to modify and post events (button remapping, scroll inversion)."
+                    detail: "Required to modify and post events (button remapping, scroll speed/inversion)."
+                )
+
+                statusRow(
+                    title: "Mouse battery",
+                    value: batteryValue,
+                    tone: batteryTone,
+                    detail: batteryDetail
                 )
 
                 actions
@@ -203,6 +210,49 @@ struct SystemStatusView: View {
         return installed == running
             ? "SHA-256 \(p(installed))… matches the running build."
             : "Installed \(p(installed))…  ≠  Running \(p(running))… — use Sync."
+    }
+
+    /// The agent polls every 5 min; a reading older than this means it stopped
+    /// updating (agent down, or mouse asleep/disconnected).
+    private let batteryStaleThreshold: TimeInterval = 20 * 60
+
+    private var batteryValue: String {
+        guard let snapshot else { return "Checking…" }
+        guard let b = snapshot.mouseBattery else { return "Unknown" }
+        if b.ageSeconds > batteryStaleThreshold { return "Unknown (stale)" }
+        switch b.charge {
+        case .full:                    return "Full"
+        case .almostFull:              return "Charging (almost full)"
+        case .recharging, .slowRecharge: return b.level > 0 ? "Charging (\(b.level)%)" : "Charging"
+        case .discharging, .unknown:   return "\(b.level)%"
+        }
+    }
+
+    private var batteryTone: Tone {
+        guard let snapshot, let b = snapshot.mouseBattery, b.ageSeconds <= batteryStaleThreshold else { return .neutral }
+        if b.isCharging || b.charge == .full || b.charge == .almostFull { return .ok }
+        return b.level <= 10 ? .warn : .ok
+    }
+
+    private var batteryDetail: String {
+        guard let snapshot else { return "Reading the mouse battery…" }
+        guard let b = snapshot.mouseBattery else {
+            return "No reading yet. The agent reads the MX Master 3 battery over HID++ — needs a running agent with Input Monitoring."
+        }
+        if b.ageSeconds > batteryStaleThreshold {
+            return "Last reading \(Self.ageText(b.ageSeconds)) ago — the mouse may be asleep or disconnected."
+        }
+        if b.charge == .full { return "Mouse battery is full." }
+        if b.isCharging || b.charge == .almostFull {
+            return "Mouse is charging. The MX Master 3 does not report a precise level while charging."
+        }
+        return "Reported by the mouse in coarse steps over Bluetooth — in practice only about 100/20/0. A precise percentage is not available from this device."
+    }
+
+    private static func ageText(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds / 60)
+        if minutes < 60 { return "\(minutes) min" }
+        return "\(minutes / 60) h \(minutes % 60) min"
     }
 
     private var jobsValue: String {

@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var installer = AgentInstaller()
+    @State private var scrollSettings = ScrollSettingsStore.loadFromDisk()
 
     var body: some View {
         TabView {
@@ -19,7 +20,7 @@ struct ContentView: View {
             SystemStatusView(installer: installer)
                 .tabItem { Label("System Status", systemImage: "stethoscope") }
 
-            SettingsView(installer: installer)
+            SettingsView(installer: installer, scrollSettings: scrollSettings)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .padding(20)

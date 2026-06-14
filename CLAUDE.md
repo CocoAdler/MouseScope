@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 **Created:** 2026-02-23
-**Updated:** 2026-06-02
+**Updated:** 2026-06-14
 
 ---
 
@@ -21,18 +21,28 @@ MouseScope/
 │   ├── MouseScopeAppApp.swift          App entry (WindowGroup → ContentView)
 │   ├── ContentView.swift               TabView: Setup / System Status / Settings
 │   ├── AgentInstaller.swift            @Observable engine: install/relaunch, SMAppService, diagnostics
+│   ├── ScrollSpeedConfig.swift         Shared config type (both targets): signed per-wheel factors + JSON load/save
+│   ├── ScrollSettingsStore.swift       @Observable store backing the Scroll Speed UI; persists to scroll-config.json
+│   ├── MouseBatteryStatus.swift        Shared type (both targets): mouse battery reading + JSON load/save
 │   ├── SetupView.swift                 Install & Relaunch, Enable/Disable
-│   ├── SystemStatusView.swift          Diagnostics (hash, registration, jobs, permissions)
-│   ├── SettingsView.swift              Button mappings + permission links
+│   ├── SystemStatusView.swift          Diagnostics (hash, registration, jobs, permissions, mouse battery)
+│   ├── SettingsView.swift              Button mappings + scroll speed + permission links
 │   └── LaunchAgents/
 │       └── com.adlerscope.mousescope.agent.plist   LaunchAgent configuration
 └── MouseScopeAgent/                Background daemon
-    └── main.swift                  CGEventTap + IOHIDManager remapper
+    ├── main.swift                  CGEventTap + IOHIDManager remapper
+    └── BatteryMonitor.swift        HID++ mouse-battery reader; publishes mouse-battery.json
 ```
 
 The host UI follows the MarkdownQuickLook pattern: an `@Observable` `AgentInstaller`
 (no Combine) shared across three tabs. Source folders are Xcode 16 synchronized
-groups, so new files are picked up without editing the project file.
+groups, so new files are picked up without editing the project file — the exception
+is the two **shared** types `ScrollSpeedConfig.swift` and `MouseBatteryStatus.swift`,
+which live in `MouseScopeApp/` but are also members of the **agent** target (single
+source of truth for the config/battery wire formats), wired via a
+`PBXFileSystemSynchronizedBuildFileExceptionSet` in the project file. Both are
+marked `nonisolated` because the app target compiles MainActor-isolated by default
+and the agent does not.
 
 ---
 
@@ -42,7 +52,8 @@ groups, so new files are picked up without editing the project file.
 |------------|---------|
 | **SMAppService** | macOS 13+ API for managing LaunchAgents from app bundles |
 | **CGEventTap** | Intercept and block/modify input events (requires Accessibility + Input Monitoring) |
-| **IOHIDManager** | Read raw HID device events (for Logitech gesture button detection) |
+| **IOHIDManager** | Read raw HID device events (gesture button detection) and send/receive HID++ reports (battery) |
+| **HID++ 2.0** | Logitech's proprietary protocol; the only source of the mouse battery over BLE (see Mouse Battery) |
 | **LaunchAgent** | Background daemon managed by launchd |
 | **CGPreflightListenEventAccess** | Checks Input Monitoring before installing the tap (see Permissions) |
 
@@ -61,10 +72,65 @@ Configured in `MouseScopeAgent/main.swift`:
 
 CGEventTap uses 0-indexed button numbers for `otherMouse` events (Button 3 = index 2).
 
-Vertical scroll inversion is restricted to the **discrete mouse wheel**
-(`kCGScrollWheelEventIsContinuous == 0`). Continuous trackpad scroll (including the
-MacBook trackpad over Continuity) is left untouched — inverting its deltas mid-gesture
-broke the synthetic momentum phase and caused the content to snap back.
+---
+
+## Scroll Speed
+
+Each wheel has a **signed speed factor** — magnitude scales speed, a negative sign
+inverts direction (so inversion is just `factor < 0`, not a separate flag):
+
+- **Vertical main wheel** → scroll Axis1, `verticalFactor` (default `-1.0` =
+  inverted at 1×, preserving the app's original behaviour)
+- **Horizontal thumb wheel** → scroll Axis2, `horizontalFactor` (default `1.0` =
+  native)
+
+The factors are user-adjustable in the **Settings tab** (per-wheel slider 0.25×–5×
++ Invert toggle). The app writes them to `~/Library/Application Support/MouseScope/scroll-config.json`
+(`ScrollSpeedConfig`, the single source of truth shared by both targets); the agent
+re-reads that file on a **1 s `CFRunLoopTimer`** (same run loop as the tap callback,
+so the swap is race-free) and applies them in `applyScrollFactor`.
+
+Scaling is restricted to the **discrete mouse wheel** (`kCGScrollWheelEventIsContinuous == 0`).
+Continuous trackpad scroll (including the MacBook trackpad over Continuity) is left
+untouched — scaling its deltas mid-gesture breaks the synthetic momentum phase and
+snaps the content back. The integer line delta is kept at ≥1 tick in the resulting
+direction so a sub-1× factor never drops a physical wheel click.
+
+---
+
+## Mouse Battery
+
+macOS exposes **no** battery for the MX Master 3 over Bluetooth LE in IOKit (unlike
+the BLE GATT level the Apple widget shows in coarse 100/20/0 steps). The only finer
+source is Logitech's **HID++ 2.0** protocol spoken directly to the HID device.
+
+`MouseScopeAgent/BatteryMonitor.swift` does this (the agent already holds Input
+Monitoring, required to receive the HID++ response reports):
+
+- A dedicated `IOHIDManager` matches the MX Master 3 (VID `0x046D`, PID `0xB023`).
+- Per connection it resolves the **0x1000 (BatteryLevelStatus)** feature index via
+  the HID++ root feature, then queries it; the agent re-queries every **5 min** and
+  immediately on (re)connect.
+- The reading (level, next step, charge status) is published to
+  `~/Library/Application Support/MouseScope/mouse-battery.json` (`MouseBatteryStatus`,
+  shared with the app). The **System Status** tab displays it, treating a reading
+  older than 20 min as stale (mouse asleep/disconnected).
+
+**HID++ framing gotchas (macOS):** `IOHIDDeviceSetReport` needs the report id as
+**byte 0** of the buffer (`0x11`, then devIdx `0xFF`, featureIndex, funcSw, params);
+omitting it makes SetReport succeed but the device never replies. The input report
+callback buffer **also** includes the report id as byte 0 (the mouse's own movement
+reports arrive as `0x02…` and are ignored).
+
+**Hardware limit:** this mouse supports only the coarse `0x1000` feature over BLE —
+`0x1001` (voltage) and `0x1004` (unified, the fine 0–100% on the MX Master 3S) report
+"not present". In practice the device quantises its level to **100 / 20 / 0** only
+(the `0x1000` "next level" field references 50/5, but those never appear as the
+current value — confirmed against both the HID++ channel and the BLE-GATT/Apple-widget
+channel). While charging `0x1000` reports level `0` with status `recharging` (shown as
+"Charging", not "empty"). A precise percentage is **not obtainable** from this device
+over Bluetooth by any method; MouseScope's only gain over the Apple widget is the
+charging status and an explicit freshness/unknown state.
 
 ---
 
@@ -102,7 +168,7 @@ The agent needs **both** TCC permissions for `MouseScopeAgent`:
 | Permission | Why | Pane |
 |------------|-----|------|
 | **Input Monitoring** | Deliver events to the tap. **Without it the tap is disabled by timeout repeatedly and freezes ALL input every few seconds.** | Privacy & Security → Input Monitoring |
-| **Accessibility** | Modify/post events (button remap, scroll inversion) | Privacy & Security → Accessibility |
+| **Accessibility** | Modify/post events (button remap, scroll speed/inversion) | Privacy & Security → Accessibility |
 
 Path to grant: `/Applications/MouseScopeApp.app/Contents/MacOS/MouseScopeAgent`.
 
@@ -128,6 +194,8 @@ surfaces, off the main actor, the exact signals that each caused an incident:
 - **Input Monitoring** / **Accessibility** — TCC state, with links to the panes. These report
   the **host app's** TCC, not the agent's (separate process/identity) — which is why the
   agent-published heartbeat, not these, is the authoritative tap-health signal
+- **Mouse battery** — the agent's last HID++ reading (see Mouse Battery). Shows a coarse
+  percentage, "Charging", or "Unknown (stale)" when the reading is older than 20 min
 
 ---
 

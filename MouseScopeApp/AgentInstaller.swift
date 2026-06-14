@@ -38,6 +38,9 @@ struct SystemStatusSnapshot: Sendable, Equatable {
     let heartbeatAge: TimeInterval?
     /// Whether the agent reported its event tap as enabled in the last heartbeat.
     let tapEnabled: Bool
+    /// Last mouse battery reading the agent published over HID++, or `nil` if none
+    /// exists yet (agent not running, or mouse never seen).
+    let mouseBattery: MouseBatteryStatus?
 }
 
 @MainActor
@@ -205,7 +208,8 @@ final class AgentInstaller {
                 inputMonitoringGranted: CGPreflightListenEventAccess(),
                 accessibilityGranted: AXIsProcessTrusted(),
                 heartbeatAge: heartbeat.age,
-                tapEnabled: heartbeat.tapEnabled
+                tapEnabled: heartbeat.tapEnabled,
+                mouseBattery: MouseBatteryStatus.load()
             )
         }.value
     }
