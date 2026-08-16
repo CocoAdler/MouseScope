@@ -1,10 +1,10 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-**Created:** 2026-02-23
-**Updated:** 2026-06-14
-
+---
+name: CLAUDE.md
+description: macOS LaunchAgent mouse-button remapper for the Logitech MX Master 3 and similar mice, with a SwiftUI host app
+metadata:
+  project-dir: -Users-home-Developer-projects-apple-MouseScope
+  created: 2026-02-23T00:00:00.000Z
+  modified: 2026-06-14T00:00:00.000Z
 ---
 
 ## Overview
