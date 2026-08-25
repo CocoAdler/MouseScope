@@ -3,8 +3,8 @@ name: CLAUDE.md
 description: macOS LaunchAgent mouse-button remapper for the Logitech MX Master 3 and similar mice, with a SwiftUI host app
 metadata:
   project-dir: -Users-home-Developer-projects-apple-MouseScope
-  created: 2026-02-23T00:00:00.000Z
-  modified: 2026-06-14T00:00:00.000Z
+  created: 2026-02-23T01:00:00.000+01:00
+  modified: 2026-08-22T05:42:26.783+02:00
 ---
 
 ## Overview
@@ -257,3 +257,9 @@ log show --predicate 'subsystem == "com.adlerscope.mousescope.agent"' --last 5m
 | Stale/duplicate agent after rename | System Status tab → "Clean up stale jobs" (or `launchctl bootout gui/$(id -u)/<label>`) |
 | Old behavior persists after update | System Status tab → Agent hash "Out of date" → "Sync to /Applications/" |
 | Updated app icon not showing in Dock | The `/Applications` bundle is stale and/or the icon cache is stale. Re-deploy the current build (Install & Relaunch), then reset the icon cache and restart the Dock (`rm -rf "$(getconf DARWIN_USER_CACHE_DIR)"com.apple.iconservices.store; killall Dock iconservicesagent`) |
+
+---
+
+## Navigation
+
+- **Parent:** @../CLAUDE.md
