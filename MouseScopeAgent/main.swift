@@ -122,10 +122,10 @@ func applyScrollFactor(_ event: CGEvent, axis: ScrollAxis, factor: Double) {
 let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
     // Handle tap disabled
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        logger.warning("Event tap disabled, re-enabling...")
-        if let refcon = refcon {
-            let tapRef = Unmanaged<AnyObject>.fromOpaque(refcon).takeUnretainedValue() as! CFMachPort
-            CGEvent.tapEnable(tap: tapRef, enable: true)
+        let reason = type == .tapDisabledByTimeout ? "timeout" : "user input"
+        logger.warning("Event tap disabled by \(reason, privacy: .public), re-enabling")
+        if let tap = tapPort {
+            CGEvent.tapEnable(tap: tap, enable: true)
         }
         return Unmanaged.passRetained(event)
     }
