@@ -56,6 +56,15 @@ var lastEventTime: TimeInterval = 0
 /// factor inverts that wheel; the magnitude scales speed.
 var scrollConfig = ScrollSpeedConfig.load()
 
+/// The Control-scroll zoom gesture in progress, if any (see ZoomGesture.swift).
+let zoomGesture = ZoomGesture()
+
+/// True when Control is the only modifier held: Control + Shift or Control +
+/// Option scroll keeps its ordinary meaning.
+func isControlOnly(_ flags: CGEventFlags) -> Bool {
+    flags.intersection([.maskShift, .maskControl, .maskAlternate, .maskCommand]) == .maskControl
+}
+
 // MARK: - Keyboard Event Simulation
 
 func sendKeyboardShortcut(_ shortcut: KeyboardShortcut) {
@@ -127,6 +136,7 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         if let tap = tapPort {
             CGEvent.tapEnable(tap: tap, enable: true)
         }
+        zoomGesture.finish()
         return Unmanaged.passRetained(event)
     }
 
@@ -154,6 +164,11 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         }
     }
 
+    // Releasing Control ends a Control-scroll zoom, as lifting fingers ends a pinch.
+    if eventType == .flagsChanged && !event.flags.contains(.maskControl) {
+        zoomGesture.finish()
+    }
+
     // Handle mouse events
     if eventType == .otherMouseDown || eventType == .otherMouseUp {
         let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
@@ -176,6 +191,18 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         // makes the OS interrupt the momentum phase and snap the content back.
         // Restrict scaling to discrete wheel events and leave the trackpad alone.
         let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous)
+
+        // Control + vertical wheel becomes a pinch for the window under the
+        // pointer. The raw line delta is used before the speed factors, which
+        // belong to scrolling; the wheel event itself is swallowed.
+        if isContinuous == 0 && scrollConfig.ctrlScrollZoom && isControlOnly(event.flags) {
+            let lineDelta = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+            if lineDelta != 0 {
+                zoomGesture.handleWheelTick(lineDelta: lineDelta, at: event.location, proxy: proxy)
+                return nil
+            }
+        }
+
         if isContinuous == 0 {
             applyScrollFactor(event, axis: .vertical, factor: scrollConfig.verticalFactor)
             applyScrollFactor(event, axis: .horizontal, factor: scrollConfig.horizontalFactor)
@@ -310,7 +337,8 @@ func configReloadCallback(_ timer: CFRunLoopTimer?, _ info: UnsafeMutableRawPoin
     let newConfig = ScrollSpeedConfig.load()
     if newConfig != scrollConfig {
         scrollConfig = newConfig
-        logger.info("Scroll config reloaded: vertical=\(newConfig.verticalFactor), horizontal=\(newConfig.horizontalFactor)")
+        if !newConfig.ctrlScrollZoom { zoomGesture.finish() }
+        logger.info("Scroll config reloaded: vertical=\(newConfig.verticalFactor), horizontal=\(newConfig.horizontalFactor), ctrlScrollZoom=\(newConfig.ctrlScrollZoom)")
     }
 }
 
@@ -331,15 +359,17 @@ func main() {
     // Never install the tap without Input Monitoring — doing so freezes input (see above).
     ensureInputMonitoringAccess()
 
-    // Create event tap for mouse buttons, keyboard (for Cmd+Tab blocking), and scroll
-    // wheel. The scroll wheel is always tapped: the speed factors are read at runtime
-    // and can change to a non-1 value after launch, so the tap must already be live.
+    // Create event tap for mouse buttons, keyboard (for Cmd+Tab blocking), modifier
+    // changes (to end a Control-scroll zoom) and scroll wheel. The scroll wheel is
+    // always tapped: the speed factors are read at runtime and can change to a non-1
+    // value after launch, so the tap must already be live.
     let eventMask: CGEventMask = (1 << CGEventType.otherMouseDown.rawValue) |
                                   (1 << CGEventType.otherMouseUp.rawValue) |
                                   (1 << CGEventType.keyDown.rawValue) |
                                   (1 << CGEventType.keyUp.rawValue) |
+                                  (1 << CGEventType.flagsChanged.rawValue) |
                                   (1 << CGEventType.scrollWheel.rawValue)
-    logger.info("Scroll speed: vertical=\(scrollConfig.verticalFactor), horizontal=\(scrollConfig.horizontalFactor)")
+    logger.info("Scroll speed: vertical=\(scrollConfig.verticalFactor), horizontal=\(scrollConfig.horizontalFactor), ctrlScrollZoom=\(scrollConfig.ctrlScrollZoom)")
 
     guard let eventTap = CGEvent.tapCreate(
         tap: .cgSessionEventTap,

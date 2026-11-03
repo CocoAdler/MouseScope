@@ -2,8 +2,9 @@
 //  ScrollSettingsStore.swift
 //  MouseScopeApp
 //
-//  Owns the editable scroll-speed settings for the Settings tab and persists them
-//  to the shared config file the agent polls. Presents the signed wire-format
+//  Owns the editable scroll settings for the Settings tab (wheel speed and
+//  inversion, Control-scroll zoom) and persists them to the shared config file
+//  the agent polls. Presents the signed wire-format
 //  factor as two intuitive controls per wheel — a magnitude (speed) and an invert
 //  toggle — while keeping ``ScrollSpeedConfig`` as the single source of truth.
 //
@@ -71,6 +72,16 @@ final class ScrollSettingsStore {
         get { config.horizontalFactor < 0 }
         set {
             config.horizontalFactor = Self.signed(magnitude: abs(config.horizontalFactor), inverted: newValue)
+            persist()
+        }
+    }
+
+    // MARK: - Control-scroll zoom
+
+    var ctrlScrollZoom: Bool {
+        get { config.ctrlScrollZoom }
+        set {
+            config.ctrlScrollZoom = newValue
             persist()
         }
     }

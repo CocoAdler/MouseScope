@@ -92,3 +92,44 @@ synthetic momentum phase and snapped content back.
 ### Consequences
 - Missing Input Monitoring degrades to "agent waits" instead of "system freezes".
 - Mouse wheel stays inverted; trackpad behaves natively.
+
+---
+
+## [26-11-03] Control-scroll zoom as a synthesized magnify gesture
+
+**Type:** architecture
+**Status:** completed
+
+### Context
+Control + mouse wheel should zoom Preview (and any app) the way a trackpad pinch
+does: continuously, anchored at the pointer, with a gesture's began / changed /
+ended phases, not in the steps of View > Zoom In. Public CoreGraphics API has no
+gesture event type or fields; only AppKit documents how a magnify gesture is
+received. The research report and both measurements are
+a separate research note.
+
+### Decision
+Swallow Control-only discrete wheel ticks in the existing session tap and post a
+magnify gesture with `CGEventTapPostEvent` through the tap's proxy: CGEvent type 29,
+field 110 = 8, magnification in double field 113, phase in field 132 (CGGesturePhase
+values). These values were read from real trackpad pinches with a listen-only tap;
+replayed through `CGEventTapPostEvent` they zoomed Preview in and out around the
+pointer. On by default, switchable in the Settings tab.
+
+### Alternatives Considered
+- `CGEventPostToPid` to the app under the pointer: rejected — measured, Preview
+  never zoomed.
+- Sending ⌘+ / ⌘−: rejected — stepped, unanchored, goes to the active app rather than
+  the one under the pointer, and ⌥⌘+ collides with the screen zoom shortcut.
+- Pressing View > Zoom In through the Accessibility API: rejected — stepped and
+  unanchored; AX has no zoom action.
+- AppleScript: rejected — Preview has no scripting dictionary of its own.
+- Replaying a recorded event template: unnecessary — events built with
+  `CGEvent(source:)` and the three fields are recognised as magnify.
+
+### Consequences
+- Depends on an undocumented encoding that a macOS update may change; the symptom
+  would be Control + wheel doing nothing.
+- Control + wheel no longer scrolls in apps without pinch to zoom while the switch is on.
+- The Accessibility screen zoom's Control scroll gesture must be off or set to another
+  modifier, because the HID layer handles it before any event tap.

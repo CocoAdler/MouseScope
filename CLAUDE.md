@@ -4,7 +4,7 @@ description: macOS LaunchAgent mouse-button remapper for the Logitech MX Master 
 metadata:
   project-dir: -Users-home-Developer-projects-apple-MouseScope
   created: 2026-02-23T01:00:00.000+01:00
-  modified: 2026-08-22T05:42:26.783+02:00
+  modified: 2026-11-03T08:55:55.592+01:00
 ---
 
 ## Overview
@@ -21,16 +21,17 @@ MouseScope/
 │   ├── MouseScopeAppApp.swift          App entry (WindowGroup → ContentView)
 │   ├── ContentView.swift               TabView: Setup / System Status / Settings
 │   ├── AgentInstaller.swift            @Observable engine: install/relaunch, SMAppService, diagnostics
-│   ├── ScrollSpeedConfig.swift         Shared config type (both targets): signed per-wheel factors + JSON load/save
-│   ├── ScrollSettingsStore.swift       @Observable store backing the Scroll Speed UI; persists to scroll-config.json
+│   ├── ScrollSpeedConfig.swift         Shared config type (both targets): signed per-wheel factors, Control-scroll zoom switch + JSON load/save
+│   ├── ScrollSettingsStore.swift       @Observable store backing the Scroll Speed and Zoom UI; persists to scroll-config.json
 │   ├── MouseBatteryStatus.swift        Shared type (both targets): mouse battery reading + JSON load/save
 │   ├── SetupView.swift                 Install & Relaunch, Enable/Disable
 │   ├── SystemStatusView.swift          Diagnostics (hash, registration, jobs, permissions, mouse battery)
-│   ├── SettingsView.swift              Button mappings + scroll speed + permission links
+│   ├── SettingsView.swift              Button mappings + scroll speed + zoom switch + permission links
 │   └── LaunchAgents/
 │       └── com.adlerscope.mousescope.agent.plist   LaunchAgent configuration
 └── MouseScopeAgent/                Background daemon
     ├── main.swift                  CGEventTap + IOHIDManager remapper
+    ├── ZoomGesture.swift           Control + wheel → synthesized magnify gesture (see Control-Scroll Zoom)
     └── BatteryMonitor.swift        HID++ mouse-battery reader; publishes mouse-battery.json
 ```
 
@@ -56,6 +57,7 @@ and the agent does not.
 | **HID++ 2.0** | Logitech's proprietary protocol; the only source of the mouse battery over BLE (see Mouse Battery) |
 | **LaunchAgent** | Background daemon managed by launchd |
 | **CGPreflightListenEventAccess** | Checks Input Monitoring before installing the tap (see Permissions) |
+| **CGEventTapPostEvent** | Injects the synthesized magnify gesture at the tap's position in the event stream (see Control-Scroll Zoom) |
 
 ---
 
@@ -95,6 +97,44 @@ Continuous trackpad scroll (including the MacBook trackpad over Continuity) is l
 untouched — scaling its deltas mid-gesture breaks the synthetic momentum phase and
 snaps the content back. The integer line delta is kept at ≥1 tick in the resulting
 direction so a sub-1× factor never drops a physical wheel click.
+
+---
+
+## Control-Scroll Zoom
+
+Holding **Control alone** and turning the **vertical mouse wheel** zooms the window
+under the pointer like a two-finger trackpad pinch: continuous, anchored at the
+pointer, with the began → changed → ended sequence apps expect from a real gesture.
+It works in every app that supports pinch to zoom (Preview, Photos, Safari, Maps …).
+The switch `ctrlScrollZoom` in `scroll-config.json` (Settings tab → Zoom, default on)
+turns it off; the agent picks the change up with the scroll factors.
+
+`main.swift` swallows the matching wheel event (discrete wheel, Control without
+Shift/Option/Command, non-zero line delta) **before** `applyScrollFactor`, so the
+speed factors and inversion never affect zooming. `ZoomGesture.swift` turns the ticks
+into gesture events:
+
+- **Encoding — not public API.** CoreGraphics declares no event type or fields for
+  gestures. A magnify event is CGEvent type **29** with integer field **110 = 8**, the
+  magnification in double field **113**, and the phase in field **132** using
+  `CGGesturePhase` values (1 began, 2 changed, 4 ended). AppKit turns it into
+  `NSEvent.EventType.magnify`. CGEvent type 30 is *not* magnify (AppKit logs
+  "unrecognized type is 30").
+- **Delivery.** Events are posted with `CGEventTapPostEvent` through the proxy of the
+  agent's own session tap, so they enter the stream where real gestures do and reach
+  the view under the pointer. `CGEventPostToPid` to the app does **not** zoom.
+- **Shape.** Each detent adds `0.08` to a pending magnification, which a 16 ms
+  `CFRunLoopTimer` spreads over several changed events (35 % of the remainder each),
+  close to the ~17 ms rate of a real pinch. The gesture ends when Control is released
+  (`flagsChanged` is in the tap mask for this), after 250 ms without a detent, when the
+  tap is disabled, or when the switch is turned off. The anchor is the pointer
+  location at the first detent. Event flags are cleared so apps do not see Control.
+- **Direction.** A positive line delta zooms in.
+
+The Accessibility **screen zoom** has its own scroll gesture ("Use scroll gesture with
+modifier keys to zoom", Accessibility → Zoom). With Control selected there, the HID
+layer turns Control + scroll into a screen-zoom event before any event tap sees it, so
+that option must be off or set to another modifier key.
 
 ---
 
@@ -256,6 +296,8 @@ log show --predicate 'subsystem == "com.adlerscope.mousescope.agent"' --last 5m
 | "Agent running" but buttons dead | Tap was created before permissions took effect. System Status auto-restarts on a stale heartbeat; otherwise click **Restart agent** (see Tap Health & Auto-Restart) |
 | Stale/duplicate agent after rename | System Status tab → "Clean up stale jobs" (or `launchctl bootout gui/$(id -u)/<label>`) |
 | Old behavior persists after update | System Status tab → Agent hash "Out of date" → "Sync to /Applications/" |
+| Control + wheel zooms the whole screen | Accessibility → Zoom → "Use scroll gesture with modifier keys to zoom" is on with Control; turn it off or pick another modifier |
+| Control + wheel scrolls instead of zooming | Settings tab → Zoom switch off, or a second modifier is held (only Control alone zooms) |
 | Updated app icon not showing in Dock | The `/Applications` bundle is stale and/or the icon cache is stale. Re-deploy the current build (Install & Relaunch), then reset the icon cache and restart the Dock (`rm -rf "$(getconf DARWIN_USER_CACHE_DIR)"com.apple.iconservices.store; killall Dock iconservicesagent`) |
 
 ---

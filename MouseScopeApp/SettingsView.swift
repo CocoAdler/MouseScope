@@ -3,7 +3,8 @@
 //  MouseScopeApp
 //
 //  Reference of the fixed button mappings, the adjustable per-wheel scroll speed,
-//  and quick links to the permission panes the agent depends on.
+//  the Control-scroll zoom switch, and quick links to the permission panes the
+//  agent depends on.
 //
 
 import SwiftUI
@@ -42,6 +43,18 @@ struct SettingsView: View {
             }
 
             Text("Speed and inversion apply to the discrete mouse wheel only; the trackpad (incl. Continuity) is left untouched. Changes take effect within about a second.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+
+            Text("Zoom").font(.headline)
+
+            Toggle("Control + scroll wheel zooms like a trackpad pinch", isOn: $scrollSettings.ctrlScrollZoom)
+                .toggleStyle(.checkbox)
+
+            Text("Zooms the window under the pointer, smoothly and around the pointer, in any app that supports pinch to zoom. Turn off “Use scroll gesture with modifier keys to zoom” in Accessibility → Zoom, or set it to another modifier key, so the whole screen does not zoom as well.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -101,7 +114,7 @@ private struct ScrollWheelControl: View {
         installer: AgentInstaller(),
         scrollSettings: ScrollSettingsStore(config: .default, persists: false)
     )
-    .frame(width: 460, height: 520)
+    .frame(width: 460, height: 640)
 }
 
 #Preview("Wheel control") {

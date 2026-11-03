@@ -3,14 +3,15 @@
 //  MouseScope
 //
 //  Shared between the host app (writer) and the agent (reader). Both targets
-//  compile this file; it is the single source of truth for the scroll-speed
-//  wire format. Foundation-only so it links into the agent's command-line tool.
+//  compile this file; it is the single source of truth for the scroll
+//  settings wire format. Foundation-only so it links into the agent's command-line tool.
 //
 
 import Foundation
 
-/// Signed per-wheel scroll multipliers. A negative factor inverts that wheel's
-/// direction; the magnitude scales its speed (1.0 = native). Persisted as JSON
+/// Signed per-wheel scroll multipliers and the Control-scroll zoom switch. A
+/// negative factor inverts that wheel's direction; the magnitude scales its
+/// speed (1.0 = native). Persisted as JSON
 /// in the Application Support directory both unsandboxed targets share — the same
 /// channel the agent heartbeat uses.
 ///
@@ -24,10 +25,33 @@ nonisolated struct ScrollSpeedConfig: Codable, Sendable, Equatable {
     var verticalFactor: Double
     /// Horizontal thumb wheel (scroll Axis2). Default `1.0` = native, untouched.
     var horizontalFactor: Double
+    /// When true, Control + the vertical mouse wheel is turned into a trackpad
+    /// pinch (magnify gesture) for the window under the pointer instead of
+    /// scrolling.
+    var ctrlScrollZoom: Bool
 
-    /// Behaviour on a fresh install (no config file yet): identical to the
-    /// previously hardcoded `invertVerticalScroll = true`.
-    static let `default` = ScrollSpeedConfig(verticalFactor: -1.0, horizontalFactor: 1.0)
+    /// Behaviour on a fresh install (no config file yet).
+    static let `default` = ScrollSpeedConfig(verticalFactor: -1.0, horizontalFactor: 1.0, ctrlScrollZoom: true)
+
+    init(verticalFactor: Double, horizontalFactor: Double, ctrlScrollZoom: Bool) {
+        self.verticalFactor = verticalFactor
+        self.horizontalFactor = horizontalFactor
+        self.ctrlScrollZoom = ctrlScrollZoom
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case verticalFactor, horizontalFactor, ctrlScrollZoom
+    }
+
+    /// Keys missing from an older config file fall back to ``default``, so adding
+    /// a setting never discards the ones already stored.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = Self.default
+        verticalFactor = try container.decodeIfPresent(Double.self, forKey: .verticalFactor) ?? fallback.verticalFactor
+        horizontalFactor = try container.decodeIfPresent(Double.self, forKey: .horizontalFactor) ?? fallback.horizontalFactor
+        ctrlScrollZoom = try container.decodeIfPresent(Bool.self, forKey: .ctrlScrollZoom) ?? fallback.ctrlScrollZoom
+    }
 
     /// `~/Library/Application Support/MouseScope/scroll-config.json`. Resolves to
     /// the same path in both targets because neither is sandboxed.
