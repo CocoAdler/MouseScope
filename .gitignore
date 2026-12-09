@@ -1,0 +1,21 @@
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+IDEWorkspaceChecks.plist
+
+# Build output
+DerivedData/
+build/
+
+# Local code-signing team (see signing.xcconfig)
+signing.local.xcconfig
+
+# Secrets
+.env
+*.pem
+*.key
+*.p12
+*.pfx
+
+.DS_Store

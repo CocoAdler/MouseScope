@@ -5,7 +5,7 @@ significant decision; file-level changes are tracked by Git.
 
 ---
 
-## [26-06-02] Adopt MarkdownQuickLook installer + System Status pattern
+## [26-06-02] Three-tab host app with installer and System Status
 
 **Type:** architecture
 **Status:** completed
@@ -18,9 +18,8 @@ the agent's real state.
 
 ### Decision
 Rebuild the host UI as a three-tab app (`Setup` / `System Status` / `Settings`) driven
-by an `@Observable` `AgentInstaller`, mirroring `projects/apple/MarkdownQuickLook`. The
-installer copies the build to `/Applications/` and relaunches, registers via
-SMAppService, and gathers an off-main-actor `SystemStatusSnapshot` (bundle presence,
+by an `@Observable` `AgentInstaller`. The installer copies the build to
+`/Applications/` and relaunches, registers via SMAppService, and gathers an off-main-actor `SystemStatusSnapshot` (bundle presence,
 agent-executable hash installed vs. running, SMAppService status, agent running via
 `launchctl list`, stale/duplicate jobs with cleanup, Input Monitoring + Accessibility).
 
@@ -105,8 +104,7 @@ Control + mouse wheel should zoom Preview (and any app) the way a trackpad pinch
 does: continuously, anchored at the pointer, with a gesture's began / changed /
 ended phases, not in the steps of View > Zoom In. Public CoreGraphics API has no
 gesture event type or fields; only AppKit documents how a magnify gesture is
-received. The research report and both measurements are
-a separate research note.
+received.
 
 ### Decision
 Swallow Control-only discrete wheel ticks in the existing session tap and post a
@@ -133,3 +131,33 @@ pointer. On by default, switchable in the Settings tab.
 - Control + wheel no longer scrolls in apps without pinch to zoom while the switch is on.
 - The Accessibility screen zoom's Control scroll gesture must be off or set to another
   modifier, because the HID layer handles it before any event tap.
+
+---
+
+## [26-12-09] Neutral defaults; gesture button Quit behind a switch
+
+**Type:** convention
+**Status:** completed
+
+### Context
+MouseScope is published as a public repository. Two defaults were tailored to one
+user: the vertical wheel was inverted out of the box (`verticalFactor` −1.0), and the
+gesture button always sent ⌘Q, which quits the front app without asking.
+
+### Decision
+- A fresh install leaves both wheels native (`verticalFactor` and `horizontalFactor` 1.0).
+- The gesture button sends ⌘Q only while `gestureButtonQuitsApp` is true in
+  `scroll-config.json` (checkbox in the Settings tab). A config file without the key
+  reads it as false; with the switch off the mouse's own ⌘Tab passes through.
+- Control-scroll zoom stays on by default: it acts only on Control + the vertical
+  mouse wheel and is one checkbox away from off.
+
+### Alternatives Considered
+- Keep the old defaults and document them: rejected — a new user would lose work to an
+  unexpected ⌘Q.
+- Make the whole button table configurable: not needed for the published state; the
+  table stays in code (`buttonMappings` in `MouseScopeAgent/main.swift`).
+
+### Consequences
+- Existing config files keep their stored factors; only a missing key falls back to
+  the new defaults, so an existing user turns the gesture switch on once.

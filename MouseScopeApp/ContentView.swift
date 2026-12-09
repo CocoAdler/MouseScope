@@ -3,7 +3,7 @@
 //  MouseScopeApp
 //
 //  Root window: a three-tab layout (Setup / System Status / Settings) sharing a
-//  single AgentInstaller, mirroring MarkdownQuickLook's structure.
+//  single AgentInstaller.
 //
 
 import SwiftUI

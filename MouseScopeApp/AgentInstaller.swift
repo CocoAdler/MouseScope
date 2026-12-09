@@ -4,9 +4,7 @@
 //
 //  Drives deployment of the host app into /Applications/, registration of the
 //  MouseScopeAgent LaunchAgent via SMAppService, and a read-only system-status
-//  diagnostic. Modeled on MarkdownQuickLook's ExtensionInstaller, adapted from
-//  the Quick Look extension world (pluginkit/lsregister) to the LaunchAgent
-//  world (SMAppService/launchctl).
+//  diagnostic.
 //
 
 import Foundation

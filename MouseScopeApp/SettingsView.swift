@@ -2,9 +2,9 @@
 //  SettingsView.swift
 //  MouseScopeApp
 //
-//  Reference of the fixed button mappings, the adjustable per-wheel scroll speed,
-//  the Control-scroll zoom switch, and quick links to the permission panes the
-//  agent depends on.
+//  Reference of the fixed button mappings with the gesture-button switch, the
+//  adjustable per-wheel scroll speed, the Control-scroll zoom switch, and quick
+//  links to the permission panes the agent depends on.
 //
 
 import SwiftUI
@@ -21,9 +21,16 @@ struct SettingsView: View {
                 MappingRow(button: "Button 3 (Middle)", shortcut: "⌘⌃⇧4", action: "Screenshot")
                 MappingRow(button: "Button 4 (Back)", shortcut: "⌘C", action: "Copy")
                 MappingRow(button: "Button 5 (Forward)", shortcut: "⌘V", action: "Paste")
-                MappingRow(button: "Gesture Button", shortcut: "⌘Q", action: "Quit App")
             }
             .font(.system(.callout, design: .monospaced))
+
+            Toggle("Gesture button quits the front app (⌘Q)", isOn: $scrollSettings.gestureButtonQuitsApp)
+                .toggleStyle(.checkbox)
+
+            Text("When off, the gesture button keeps the ⌘Tab the mouse sends.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider()
 

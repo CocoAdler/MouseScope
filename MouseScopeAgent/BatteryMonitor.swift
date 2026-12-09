@@ -20,9 +20,10 @@ import os
 
 private let batteryLogger = Logger(subsystem: "com.adlerscope.mousescope.agent", category: "Battery")
 
-// MX Master 3 over Bluetooth LE: Logitech VID 0x046D, PID 0xB023.
-private let kMouseVID = 0x046D
-private let kMousePID = 0xB023
+// MX Master 3 over Bluetooth LE: Logitech VID 0x046D, PID 0xB023. Also used by
+// the gesture-button HID manager in main.swift.
+let kMouseVID = 0x046D
+let kMousePID = 0xB023
 
 // HID++ 2.0 framing.
 private let kHIDPPLong: UInt8 = 0x11        // long report id

@@ -135,7 +135,7 @@ struct SetupView: View {
     }
 
     private var footer: some View {
-        Text("Middle = Screenshot · Back = Copy · Forward = Paste · Gesture = Quit")
+        Text("Middle = Screenshot · Back = Copy · Forward = Paste · Gesture = Quit (if on in Settings)")
             .font(.caption)
             .foregroundStyle(.tertiary)
             .multilineTextAlignment(.center)

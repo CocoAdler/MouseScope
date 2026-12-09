@@ -9,9 +9,9 @@
 
 import Foundation
 
-/// Signed per-wheel scroll multipliers and the Control-scroll zoom switch. A
-/// negative factor inverts that wheel's direction; the magnitude scales its
-/// speed (1.0 = native). Persisted as JSON
+/// Signed per-wheel scroll multipliers, the Control-scroll zoom switch and the
+/// gesture-button switch. A negative factor inverts that wheel's direction; the
+/// magnitude scales its speed (1.0 = native). Persisted as JSON
 /// in the Application Support directory both unsandboxed targets share — the same
 /// channel the agent heartbeat uses.
 ///
@@ -20,8 +20,7 @@ import Foundation
 /// the static members as `@MainActor`), while the agent target is nonisolated.
 /// This is pure `Sendable` data and must read identically from both.
 nonisolated struct ScrollSpeedConfig: Codable, Sendable, Equatable {
-    /// Vertical main wheel (scroll Axis1). Default `-1.0` preserves the app's
-    /// historical behaviour: vertical wheel inverted at 1× speed.
+    /// Vertical main wheel (scroll Axis1). Default `1.0` = native, untouched.
     var verticalFactor: Double
     /// Horizontal thumb wheel (scroll Axis2). Default `1.0` = native, untouched.
     var horizontalFactor: Double
@@ -29,18 +28,24 @@ nonisolated struct ScrollSpeedConfig: Codable, Sendable, Equatable {
     /// pinch (magnify gesture) for the window under the pointer instead of
     /// scrolling.
     var ctrlScrollZoom: Bool
+    /// When true, the gesture button (which the mouse reports as Cmd+Tab) sends
+    /// Cmd+Q to the front app instead. Off unless the file says otherwise.
+    var gestureButtonQuitsApp: Bool
 
     /// Behaviour on a fresh install (no config file yet).
-    static let `default` = ScrollSpeedConfig(verticalFactor: -1.0, horizontalFactor: 1.0, ctrlScrollZoom: true)
+    static let `default` = ScrollSpeedConfig(
+        verticalFactor: 1.0, horizontalFactor: 1.0, ctrlScrollZoom: true, gestureButtonQuitsApp: false
+    )
 
-    init(verticalFactor: Double, horizontalFactor: Double, ctrlScrollZoom: Bool) {
+    init(verticalFactor: Double, horizontalFactor: Double, ctrlScrollZoom: Bool, gestureButtonQuitsApp: Bool) {
         self.verticalFactor = verticalFactor
         self.horizontalFactor = horizontalFactor
         self.ctrlScrollZoom = ctrlScrollZoom
+        self.gestureButtonQuitsApp = gestureButtonQuitsApp
     }
 
     private enum CodingKeys: String, CodingKey {
-        case verticalFactor, horizontalFactor, ctrlScrollZoom
+        case verticalFactor, horizontalFactor, ctrlScrollZoom, gestureButtonQuitsApp
     }
 
     /// Keys missing from an older config file fall back to ``default``, so adding
@@ -51,6 +56,7 @@ nonisolated struct ScrollSpeedConfig: Codable, Sendable, Equatable {
         verticalFactor = try container.decodeIfPresent(Double.self, forKey: .verticalFactor) ?? fallback.verticalFactor
         horizontalFactor = try container.decodeIfPresent(Double.self, forKey: .horizontalFactor) ?? fallback.horizontalFactor
         ctrlScrollZoom = try container.decodeIfPresent(Bool.self, forKey: .ctrlScrollZoom) ?? fallback.ctrlScrollZoom
+        gestureButtonQuitsApp = try container.decodeIfPresent(Bool.self, forKey: .gestureButtonQuitsApp) ?? fallback.gestureButtonQuitsApp
     }
 
     /// `~/Library/Application Support/MouseScope/scroll-config.json`. Resolves to

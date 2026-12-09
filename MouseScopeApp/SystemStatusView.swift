@@ -246,7 +246,7 @@ struct SystemStatusView: View {
         if b.isCharging || b.charge == .almostFull {
             return "Mouse is charging. The MX Master 3 does not report a precise level while charging."
         }
-        return "Reported by the mouse in coarse steps over Bluetooth — in practice only about 100/20/0. A precise percentage is not available from this device."
+        return "Reported by the mouse in coarse steps over Bluetooth. A precise percentage is not available from this device."
     }
 
     private static func ageText(_ seconds: TimeInterval) -> String {

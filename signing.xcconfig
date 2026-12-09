@@ -1,0 +1,12 @@
+// Code signing for both targets. MouseScope must be signed with an Apple
+// development team: SMAppService refuses an unsigned LaunchAgent, and the
+// app and the agent need the same team.
+//
+// Put your team in signing.local.xcconfig next to this file (not versioned):
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//
+// The include is optional, so a checkout without that file still opens and
+// builds, signed ad hoc.
+
+#include? "signing.local.xcconfig"

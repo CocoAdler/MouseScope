@@ -2,7 +2,9 @@
 //  main.swift
 //  MouseScopeAgent
 //
-//  Created by home on 23.02.26.
+//  The LaunchAgent: a session event tap that remaps the extra mouse buttons,
+//  scales the mouse wheels and turns Control + wheel into a pinch, plus the
+//  heartbeat and config reload timers on the same run loop.
 //
 
 import Foundation
@@ -40,8 +42,9 @@ let buttonMappings: [Int64: KeyboardShortcut] = [
     4: KeyboardShortcut(keyCode: 9, modifiers: .maskCommand, description: "Cmd+V (Paste)"),
 ]
 
-// Gesture button mapping (detected via IOHIDManager, blocks keyboard Cmd+Tab)
-let gestureButtonMapping: KeyboardShortcut? = KeyboardShortcut(keyCode: 12, modifiers: .maskCommand, description: "Cmd+Q (Quit App)")
+// Gesture button mapping (detected via IOHIDManager, replaces the Cmd+Tab the
+// mouse sends). Active only while `gestureButtonQuitsApp` is on in the config.
+let gestureButtonMapping = KeyboardShortcut(keyCode: 12, modifiers: .maskCommand, description: "Cmd+Q (Quit App)")
 
 // MARK: - State
 
@@ -137,7 +140,7 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
             CGEvent.tapEnable(tap: tap, enable: true)
         }
         zoomGesture.finish()
-        return Unmanaged.passRetained(event)
+        return Unmanaged.passUnretained(event)
     }
 
     let eventType = type
@@ -152,12 +155,10 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         let flags = event.flags
 
         // Check for Cmd+Tab (keyCode 48 = Tab)
-        if keyCode == 48 && flags.contains(.maskCommand) && gestureButtonPressed {
+        if keyCode == 48 && flags.contains(.maskCommand) && gestureButtonPressed && scrollConfig.gestureButtonQuitsApp {
             if eventType == .keyDown {
                 logger.info("Blocking Cmd+Tab from gesture button, sending Cmd+Q instead")
-                if let mapping = gestureButtonMapping {
-                    sendKeyboardShortcut(mapping)
-                }
+                sendKeyboardShortcut(gestureButtonMapping)
             }
             // Block the original Cmd+Tab
             return nil
@@ -209,7 +210,9 @@ let eventTapCallback: CGEventTapCallBack = { proxy, type, event, refcon in
         }
     }
 
-    return Unmanaged.passRetained(event)
+    // The event belongs to the caller (CGEventTapCallBack); hand it back without
+    // adding a retain, or every passed-through event stays alive.
+    return Unmanaged.passUnretained(event)
 }
 
 // MARK: - IOHIDManager for Logitech Gesture Button Detection
@@ -223,8 +226,12 @@ func setupHIDManager() {
         return
     }
 
-    // Match keyboard devices (gesture button sends keyboard events)
+    // Match only the mouse's own keyboard interface (the gesture button sends
+    // keyboard events). Matching every keyboard would treat Tab on a real
+    // keyboard as the gesture button and turn its Cmd+Tab into Cmd+Q.
     let matchingDict: [String: Any] = [
+        kIOHIDVendorIDKey as String: kMouseVID,
+        kIOHIDProductIDKey as String: kMousePID,
         kIOHIDDeviceUsagePageKey as String: kHIDPage_GenericDesktop,
         kIOHIDDeviceUsageKey as String: kHIDUsage_GD_Keyboard
     ]
@@ -237,13 +244,6 @@ func setupHIDManager() {
         let usagePage = IOHIDElementGetUsagePage(element)
         let usage = IOHIDElementGetUsage(element)
         let intValue = IOHIDValueGetIntegerValue(value)
-
-        // Detect Cmd key (usage 0xe3 = Left GUI/Cmd)
-        if usagePage == 0x07 && usage == 0xe3 {
-            if intValue == 1 {
-                // Cmd pressed - could be start of gesture
-            }
-        }
 
         // Detect Tab key (usage 0x2b) while tracking gesture
         if usagePage == 0x07 && usage == 0x2b {
@@ -338,7 +338,7 @@ func configReloadCallback(_ timer: CFRunLoopTimer?, _ info: UnsafeMutableRawPoin
     if newConfig != scrollConfig {
         scrollConfig = newConfig
         if !newConfig.ctrlScrollZoom { zoomGesture.finish() }
-        logger.info("Scroll config reloaded: vertical=\(newConfig.verticalFactor), horizontal=\(newConfig.horizontalFactor), ctrlScrollZoom=\(newConfig.ctrlScrollZoom)")
+        logger.info("Config reloaded: vertical=\(newConfig.verticalFactor), horizontal=\(newConfig.horizontalFactor), ctrlScrollZoom=\(newConfig.ctrlScrollZoom), gestureButtonQuitsApp=\(newConfig.gestureButtonQuitsApp)")
     }
 }
 
@@ -352,9 +352,7 @@ func main() {
     for (button, mapping) in buttonMappings.sorted(by: { $0.key < $1.key }) {
         logger.info("  Button \(button + 1) → \(mapping.description)")
     }
-    if let gesture = gestureButtonMapping {
-        logger.info("  Gesture Button → \(gesture.description)")
-    }
+    logger.info("  Gesture Button → \(gestureButtonMapping.description) (\(scrollConfig.gestureButtonQuitsApp ? "on" : "off"))")
 
     // Never install the tap without Input Monitoring — doing so freezes input (see above).
     ensureInputMonitoringAccess()
@@ -369,7 +367,7 @@ func main() {
                                   (1 << CGEventType.keyUp.rawValue) |
                                   (1 << CGEventType.flagsChanged.rawValue) |
                                   (1 << CGEventType.scrollWheel.rawValue)
-    logger.info("Scroll speed: vertical=\(scrollConfig.verticalFactor), horizontal=\(scrollConfig.horizontalFactor), ctrlScrollZoom=\(scrollConfig.ctrlScrollZoom)")
+    logger.info("Config: vertical=\(scrollConfig.verticalFactor), horizontal=\(scrollConfig.horizontalFactor), ctrlScrollZoom=\(scrollConfig.ctrlScrollZoom), gestureButtonQuitsApp=\(scrollConfig.gestureButtonQuitsApp)")
 
     guard let eventTap = CGEvent.tapCreate(
         tap: .cgSessionEventTap,
