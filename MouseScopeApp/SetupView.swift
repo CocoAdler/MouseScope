@@ -90,7 +90,7 @@ struct SetupView: View {
     private var statusDetail: String {
         switch installer.state {
         case .installedEnabled:
-            "The agent is registered and runs in the background. Grant Input Monitoring and Accessibility (System Status tab) for the remapping to work."
+            "The agent is registered and runs in the background. Grant Input Monitoring and \(AgentInstaller.SettingsPane.accessibility.title) (System Status tab) for the remapping to work."
         case .installedRequiresApproval:
             "Registered, but macOS needs your approval. Open Login Items and enable MouseScopeApp under “Allow in the Background”."
         case .installedNotRegistered:

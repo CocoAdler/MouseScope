@@ -378,7 +378,7 @@ func main() {
         userInfo: nil
     ) else {
         logger.error("Failed to create event tap. Please grant Accessibility permission.")
-        logger.error("Go to System Settings → Privacy & Security → Accessibility")
+        logger.error("Go to System Settings → Privacy & Security → Accessibility (macOS 27: Device Control and Data Access)")
         exit(1)
     }
 

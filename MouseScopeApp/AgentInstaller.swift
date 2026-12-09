@@ -303,6 +303,22 @@ final class AgentInstaller {
     enum SettingsPane {
         case accessibility, inputMonitoring, loginItems
 
+        /// The name System Settings shows for the pane on the running system.
+        /// macOS 27 renamed the Accessibility privacy list.
+        var title: String {
+            switch self {
+            case .accessibility:
+                if #available(macOS 27, *) {
+                    return "Device Control and Data Access"
+                }
+                return "Accessibility"
+            case .inputMonitoring:
+                return "Input Monitoring"
+            case .loginItems:
+                return "Login Items"
+            }
+        }
+
         var urlString: String {
             switch self {
             case .accessibility:   "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"

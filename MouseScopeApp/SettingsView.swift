@@ -70,9 +70,9 @@ struct SettingsView: View {
 
             Text("Permissions").font(.headline)
             HStack(spacing: 12) {
-                Button("Accessibility")    { installer.openSettings(.accessibility) }
-                Button("Input Monitoring") { installer.openSettings(.inputMonitoring) }
-                Button("Login Items")      { installer.openSettings(.loginItems) }
+                ForEach([AgentInstaller.SettingsPane.accessibility, .inputMonitoring, .loginItems], id: \.self) { pane in
+                    Button(pane.title) { installer.openSettings(pane) }
+                }
             }
             .buttonStyle(.bordered)
 

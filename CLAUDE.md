@@ -3,7 +3,7 @@ name: CLAUDE.md
 description: macOS LaunchAgent mouse-button remapper for the Logitech MX Master 3 and similar mice, with a SwiftUI host app
 metadata:
   created: 2026-02-23T01:00:00.000+01:00
-  modified: 2026-12-09T19:25:29.153+01:00
+  modified: 2026-12-09T19:32:11.753+01:00
 ---
 
 ## Overview
@@ -240,9 +240,13 @@ The agent needs **both** TCC permissions for `MouseScopeAgent`:
 | Permission | Why | Pane |
 |------------|-----|------|
 | **Input Monitoring** | Deliver events to the tap. **Without it the tap is disabled by timeout repeatedly and freezes ALL input every few seconds.** | Privacy & Security → Input Monitoring |
-| **Accessibility** | Modify/post events (button remap, scroll speed/inversion) | Privacy & Security → Accessibility (macOS 27: Device Control and Access) |
+| **Accessibility** | Modify/post events (button remap, scroll speed/inversion) | Privacy & Security → Accessibility (macOS 27: Device Control and Data Access) |
 
 Path to grant: `/Applications/MouseScopeApp.app/Contents/MacOS/MouseScopeAgent`.
+
+macOS 27 names the Accessibility privacy list **Device Control and Data Access**.
+`AgentInstaller.SettingsPane.title` gives the name of the running system, and every
+place in the app that names the pane uses it.
 
 To stay safe, `MouseScopeAgent/main.swift` calls `ensureInputMonitoringAccess()`
 before `CGEvent.tapCreate`: if `CGPreflightListenEventAccess()` is false it never

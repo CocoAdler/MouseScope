@@ -47,7 +47,7 @@ System Settings → Privacy & Security:
 | Permission | Why |
 |---|---|
 | **Input Monitoring** | Receive mouse, wheel and key events in the event tap, and the mouse's HID++ battery replies. |
-| **Accessibility** (on macOS 27: **Device Control and Access**) | Change, block and post events (remapped buttons, scaled scrolling, the zoom gesture). |
+| **Accessibility** (on macOS 27: **Device Control and Data Access**) | Change, block and post events (remapped buttons, scaled scrolling, the zoom gesture). |
 
 Add `/Applications/MouseScopeApp.app/Contents/MacOS/MouseScopeAgent` to both lists
 (the **+** button accepts a path with ⌘⇧G). MouseScope must also be allowed under
@@ -76,7 +76,8 @@ without it is switched off by the system again and again, and input stalls each 
    `/Applications/MouseScopeApp.app` and reopens from there; the LaunchAgent must live
    at a stable, signed location.
 4. Click **Enable** to register the agent with the system.
-5. Grant Input Monitoring and Accessibility (see above). The **System Status** tab
+5. Grant Input Monitoring and Accessibility (Device Control and Data Access on macOS 27;
+   see above). The **System Status** tab
    shows both and links to the panes; when everything is green, the event tap row
    reads **Active**.
 

@@ -87,7 +87,7 @@ struct SystemStatusView: View {
                 )
 
                 statusRow(
-                    title: "Accessibility",
+                    title: AgentInstaller.SettingsPane.accessibility.title,
                     value: snapshot.map { $0.accessibilityGranted ? "Granted" : "Not granted" } ?? "Checking…",
                     tone: tone(snapshot?.accessibilityGranted),
                     detail: "Required to modify and post events (button remapping, scroll speed/inversion)."
@@ -158,7 +158,7 @@ struct SystemStatusView: View {
             }
 
             if let snapshot, !snapshot.accessibilityGranted {
-                Button("Accessibility…") { installer.openSettings(.accessibility) }
+                Button("\(AgentInstaller.SettingsPane.accessibility.title)…") { installer.openSettings(.accessibility) }
                     .buttonStyle(.bordered)
             }
         }
