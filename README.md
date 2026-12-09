@@ -47,7 +47,7 @@ System Settings → Privacy & Security:
 | Permission | Why |
 |---|---|
 | **Input Monitoring** | Receive mouse, wheel and key events in the event tap, and the mouse's HID++ battery replies. |
-| **Accessibility** | Change, block and post events (remapped buttons, scaled scrolling, the zoom gesture). |
+| **Accessibility** (on macOS 27: **Device Control and Access**) | Change, block and post events (remapped buttons, scaled scrolling, the zoom gesture). |
 
 Add `/Applications/MouseScopeApp.app/Contents/MacOS/MouseScopeAgent` to both lists
 (the **+** button accepts a path with ⌘⇧G). MouseScope must also be allowed under
